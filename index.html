@@ -71,7 +71,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .ed{padding:0 0 12px}
 .ed .chips{display:flex;flex-wrap:wrap;gap:8px}
 .ed .add{margin:12px 0 0}
-#player{padding:calc(env(safe-area-inset-top,0px) + 10px) 0 env(safe-area-inset-bottom,0px)}
+#player{padding:calc(env(safe-area-inset-top,0px) + 32px) 0 env(safe-area-inset-bottom,0px)}
 #player .top{display:flex;justify-content:space-between;align-items:center;padding:0 16px 10px}
 #player .pill{color:#fff;background:#1c1f24;border:1px solid #343a42;border-radius:999px;min-height:44px;padding:0 18px;font:inherit;font-size:15px}
 #player select.pill{-webkit-appearance:none;appearance:none}
@@ -105,7 +105,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <div id="vtitle"></div><div id="vmeta"></div>
     <div class="ctrls">
       <select id="speed" class="pill" aria-label="Playback speed"><option value="1">Speed 1×</option><option value="1.25">Speed 1.25×</option><option value="1.5">Speed 1.5×</option><option value="1.75">Speed 1.75×</option><option value="2">Speed 2×</option></select>
-      <button id="skipBtn" class="pill">Skip: On</button>
+      <button id="skipBtn" class="pill">Ad Skip: On</button>
     </div>
   </div>
   <button id="toast"></button>
@@ -133,7 +133,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <h2>In the player</h2>
   <ul>
     <li><b>Speed</b> (under the video): changes playback speed. It's remembered and applies to every video. The default is 1.25x.</li>
-    <li><b>Skip: On/Off</b>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
+    <li><b>Ad Skip: On/Off</b>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video fills the screen.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
@@ -394,7 +394,7 @@ function closePlayer(skipSave) {
 }
 $("speed").value = String(speed);
 $("speed").onchange = () => { speed = parseFloat($("speed").value); save("speed", speed); if (player && player.setPlaybackRate) player.setPlaybackRate(speed); };
-const showSkip = () => { $("skipBtn").textContent = "Skip: " + (skipOn ? "On" : "Off"); };
+const showSkip = () => { $("skipBtn").textContent = "Ad Skip: " + (skipOn ? "On" : "Off"); };
 showSkip();
 $("skipBtn").onclick = () => { skipOn = !skipOn; save("skipOn", skipOn); showSkip(); toast(skipOn ? "Sponsor skipping on" : "Sponsor skipping off"); };
 $("toast").onclick = () => {
