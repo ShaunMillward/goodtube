@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Feed</title>
+<title>GoodTube</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Feed">
+<meta name="apple-mobile-web-app-title" content="GoodTube">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#14181f">
 <style>
@@ -17,7 +17,7 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html.lock,html.lock body{overflow:hidden}
-header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);z-index:5}
+header{flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid var(--line);z-index:5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
 h1{font-size:20px;margin:0}
 button{font:inherit;color:inherit;background:none;border:0;padding:8px;cursor:pointer}
@@ -33,19 +33,27 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 .v.seen{opacity:.45}
 .empty,.err{color:var(--mute);padding:32px 0;text-align:center}
 .err{color:#b42318}
-#player{position:fixed;top:0;left:0;right:0;height:100dvh;background:#000;z-index:20;display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px);overscroll-behavior:none}
+#player{position:fixed;top:0;left:0;right:0;height:100dvh;background:#000;z-index:20;display:none;flex-direction:column;overscroll-behavior:none}
 #player.on{display:flex}
-#player .top{display:flex;justify-content:space-between;color:#fff;padding:4px 8px}
 #player button{color:#fff}
-#speed{font:inherit;color:#fff;background:#222;border:1px solid #444;border-radius:8px;padding:4px 8px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);background:#222;color:#fff;border-radius:20px;padding:8px 16px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast{border:0;font:inherit;font-size:14px;max-width:calc(100% - 32px)}
 #toast.on{opacity:1;pointer-events:auto}
-#player .top{align-items:center;gap:4px}
-#player .top button{font-size:15px;padding:8px 6px}
 #slot{width:100%;aspect-ratio:16/9;background:#000}
-@media(orientation:landscape){#slot{flex:1;min-height:0;aspect-ratio:auto}}
 #slot iframe{width:100%;height:100%;border:0;display:block}
+#lock{position:fixed;inset:0;background:var(--bg);z-index:30;display:none;align-items:center;justify-content:center;padding:24px}
+#lock.on{display:flex}
+#lock .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+#unlock{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:10px 16px}
+.tip{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:16px;font-size:14px;color:var(--mute)}
+.tip button{color:var(--acc);font-weight:600;white-space:nowrap}
+#help{position:fixed;inset:0;background:var(--bg);z-index:15;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 40px}
+#help.on{display:block}
+#help .in{max-width:640px;margin:0 auto}
+#help h2{font-size:16px;margin:24px 0 8px}
+#help p,#help li{color:var(--mute);margin:6px 0}
+#help ul,#help ol{padding-left:20px;margin:0}
+#help b{color:var(--ink)}
 #panel{position:fixed;inset:0;background:var(--bg);z-index:15;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 40px}
 #panel.on{display:block}
 #panel .in{max-width:640px;margin:0 auto}
@@ -54,18 +62,52 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .add{display:flex;gap:8px;margin:16px 0}
 .add button{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:8px 16px}
+#filters{flex-basis:100%;display:none;gap:8px;overflow-x:auto;padding:10px 0 2px}
+.chip{flex:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;color:var(--ink);background:var(--card)}
+.chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+.crow{border-bottom:1px solid var(--line)}
+.crow .row{border-bottom:0}
+.ctags{color:var(--mute);font-size:13px}
+.ed{padding:0 0 12px}
+.ed .chips{display:flex;flex-wrap:wrap;gap:8px}
+.ed .add{margin:12px 0 0}
+#player{padding:calc(env(safe-area-inset-top,0px) + 10px) 0 env(safe-area-inset-bottom,0px)}
+#player .top{display:flex;justify-content:space-between;align-items:center;padding:0 16px 10px}
+#player .pill{color:#fff;background:#1c1f24;border:1px solid #343a42;border-radius:999px;min-height:44px;padding:0 18px;font:inherit;font-size:15px}
+#player select.pill{-webkit-appearance:none;appearance:none}
+.info{padding:16px 16px 0;color:#fff}
+#vtitle{font-weight:600;font-size:17px;line-height:1.3}
+#vmeta{color:#98a2b3;font-size:14px;margin:4px 0 16px}
+.ctrls{display:flex;gap:10px;flex-wrap:wrap}
+@media(orientation:landscape){
+#player{padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+#player.on{display:grid;grid-template-columns:1fr 160px;grid-template-rows:auto 1fr}
+#slot{grid-column:1;grid-row:1/3;aspect-ratio:auto;height:100%}
+#player .top{grid-column:2;grid-row:1;flex-direction:column;align-items:stretch;gap:10px;padding:12px}
+.info{grid-column:2;grid-row:2;padding:0 12px}
+#vtitle,#vmeta{display:none}
+.ctrls{flex-direction:column}
+}
 </style>
 </head>
 <body>
 <header class="bar">
-  <h1>Feed</h1>
-  <span><button id="refresh">Refresh</button><button id="edit">Channels</button></span>
+  <h1>GoodTube</h1>
+  <span><button id="refresh">Refresh</button><button id="edit">Channels</button><button id="helpBtn" aria-label="Help">?</button></span>
+  <div id="filters"></div>
 </header>
 <main id="list"></main>
 
 <div id="player">
-  <div class="top"><button id="close">Close</button><select id="speed" aria-label="Playback speed"><option>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option></select><button id="skipBtn">Skip: On</button><button id="toggle">Mark watched</button></div>
+  <div class="top"><button id="close" class="pill">Close</button><button id="toggle" class="pill">Mark watched</button></div>
   <div id="slot"></div>
+  <div class="info">
+    <div id="vtitle"></div><div id="vmeta"></div>
+    <div class="ctrls">
+      <select id="speed" class="pill" aria-label="Playback speed"><option value="1">Speed 1×</option><option value="1.25">Speed 1.25×</option><option value="1.5">Speed 1.5×</option><option value="1.75">Speed 1.75×</option><option value="2">Speed 2×</option></select>
+      <button id="skipBtn" class="pill">Skip: On</button>
+    </div>
+  </div>
   <button id="toast"></button>
 </div>
 
@@ -74,6 +116,53 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div class="add"><input id="handle" placeholder="@handle or channel ID (UC…)" autocapitalize="off" autocorrect="off"><button id="addBtn">Add</button></div>
   <div id="msg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <div id="chans"></div>
+  <button id="signout" style="color:#b42318;margin-top:24px">Sign out (forget passcode)</button>
+</div></div>
+
+<div id="help"><div class="in">
+  <div class="bar" style="display:flex;justify-content:space-between;align-items:center"><h1>How GoodTube works</h1><button id="helpDone">Done</button></div>
+
+  <h2>Getting started</h2>
+  <ol>
+    <li>Tap <b>Channels</b>, type a channel's @handle (like <b>@smartereveryday</b>) and tap Add.</li>
+    <li>If a handle isn't found, paste the channel's ID instead (it starts with <b>UC</b>). On a computer: channel page, About, Share channel, Copy channel ID.</li>
+    <li>Tap <b>Done</b>. The newest videos from all your channels appear, newest first, with Shorts left out.</li>
+    <li>Tap a video to watch it.</li>
+  </ol>
+
+  <h2>In the player</h2>
+  <ul>
+    <li><b>Speed</b> (under the video): changes playback speed. It's remembered and applies to every video. The default is 1.25x.</li>
+    <li><b>Skip: On/Off</b>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
+    <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
+    <li><b>Full screen</b>: turn your phone sideways. The video fills the screen.</li>
+    <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
+  </ul>
+
+  <h2>Your feed</h2>
+  <ul>
+    <li>A thin bar on a thumbnail means you're part-way through. The video resumes where you stopped.</li>
+    <li>A faded video counts as watched: you finished it (about 90%) or marked it. Opening a video for a few seconds doesn't count.</li>
+    <li><b>Refresh</b> fetches the latest. It also happens each time you come back to the app.</li>
+    <li><b>Tags</b>: in Channels, tap <b>Tags</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos.</li>
+    <li>If a channel fails, the message names it and gives a reason: <b>no connection</b> is your signal, <b>error 502</b> means YouTube didn't answer for that channel, and <b>error 404</b> means the channel ID is wrong (remove it and add it again).</li>
+  </ul>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Your channels, progress, settings and passcode are stored on <b>this device only</b>. They don't sync between your devices, and other people have their own lists.</li>
+    <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
+    <li><b>Sign out</b> (at the bottom of Channels) makes the app forget the passcode on this device.</li>
+  </ul>
+</div></div>
+
+<div id="lock"><div class="in">
+  <h1>GoodTube</h1>
+  <div style="color:var(--mute)">Enter the passcode to continue.</div>
+  <input id="pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off">
+  <button id="unlock">Unlock</button>
+  <div id="lockmsg" class="err" style="padding:0"></div>
+  <div style="color:var(--mute);font-size:14px">Don't have a passcode? Ask whoever shared GoodTube with you.</div>
 </div></div>
 
 <script>
@@ -84,6 +173,26 @@ const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
+let pass = load("pass", "");
+const hdr = () => ({ headers: { "X-Passcode": pass } });
+class AuthError extends Error {}
+function showLock(msg) { $("lockmsg").textContent = msg || ""; $("lock").classList.add("on"); }
+function forgetPass() { pass = ""; save("pass", ""); }
+$("unlock").onclick = async () => {
+  const v = $("pass").value.trim(); if (!v) return;
+  $("lockmsg").textContent = "Checking…";
+  try {
+    const r = await fetch(`${API}/check`, { headers: { "X-Passcode": v } });
+    if (r.status === 401) { $("lockmsg").textContent = "Passcode not accepted."; return; }
+    if (!r.ok) throw 0;
+    pass = v; save("pass", pass); $("pass").value = ""; $("lockmsg").textContent = "";
+    $("lock").classList.remove("on"); refresh();
+  } catch { $("lockmsg").textContent = "Couldn't reach the server."; }
+};
+$("signout").onclick = () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); };
+
+let filter = load("filter", "");
+let editing = null;
 let channels = load("channels", []);   // [{id, name}]
 let seen = load("seen", {});           // {videoId: 1}  finished or marked watched
 let progress = load("progress", {});   // {videoId: {t, d}}  partly watched
@@ -100,16 +209,39 @@ const ago = d => {
   return "just now";
 };
 
+const allTags = () => [...new Set(channels.flatMap(c => c.tags || []))].sort((a, b) => a.localeCompare(b));
+const tagsFor = v => ((channels.find(c => c.id === v.cid) || channels.find(c => c.name === v.author) || {}).tags || []);
+function renderFilters() {
+  const box = $("filters"), tags = allTags(); box.textContent = "";
+  box.style.display = tags.length ? "flex" : "none";
+  for (const t of ["", ...tags]) {
+    const b = document.createElement("button"); b.className = "chip" + (filter === t ? " on" : ""); b.textContent = t || "All";
+    b.onclick = () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
+    box.append(b);
+  }
+}
+
 function render(error) {
   const y = window.scrollY; // keep your place in the list
+  if (filter && !allTags().includes(filter)) { filter = ""; save("filter", ""); }
+  renderFilters();
+  const shown = filter ? videos.filter(v => tagsFor(v).includes(filter)) : videos;
   const el = $("list");
   el.textContent = "";
+  if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && !load("tipDone", false)) {
+    const tip = document.createElement("div"); tip.className = "tip";
+    const tx = document.createElement("span"); tx.textContent = "Tip: tap Share, then Add to Home Screen to install GoodTube as an app.";
+    const x = document.createElement("button"); x.textContent = "Got it";
+    x.onclick = () => { save("tipDone", true); render(); };
+    tip.append(tx, x); el.append(tip);
+  }
   if (error) { const e = document.createElement("div"); e.className = "err"; e.textContent = error; el.append(e); }
   if (!channels.length) {
     const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "No channels yet. Tap Channels to add one."; el.append(e); return;
+    e.textContent = "Welcome to GoodTube. Tap Channels to add a channel by its @handle, or tap ? for a quick guide."; el.append(e); return;
   }
-  for (const v of videos) {
+  if (filter && !shown.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = `No videos tagged "${filter}" yet.`; el.append(e); }
+  for (const v of shown) {
     const b = document.createElement("button");
     b.className = "v" + (seen[v.id] ? " seen" : "");
     const th = document.createElement("div"); th.className = "th";
@@ -128,21 +260,26 @@ function render(error) {
 }
 
 async function refresh() {
+  if (!pass) return showLock();
   if (!channels.length) return render();
   $("refresh").textContent = "Loading…";
   try {
     const results = await Promise.allSettled(channels.map(async c => {
       let r;
-      try { r = await fetch(`${API}/feed?id=${c.id}`); } catch { throw new Error(`${c.name} (no connection)`); }
+      try { r = await fetch(`${API}/feed?id=${c.id}`, hdr()); } catch { throw new Error(`${c.name} (no connection)`); }
+      if (r.status === 401) throw new AuthError("auth");
       if (!r.ok) throw new Error(`${c.name} (error ${r.status})`);
       const xml = new DOMParser().parseFromString(await r.text(), "text/xml");
       return [...xml.getElementsByTagName("entry")].map(e => ({
         id: e.getElementsByTagName("yt:videoId")[0].textContent,
         title: e.getElementsByTagName("title")[0].textContent,
         published: e.getElementsByTagName("published")[0].textContent,
-        author: c.name,
+        author: c.name, cid: c.id,
       }));
     }));
+    if (results.some(r => r.status === "rejected" && r.reason instanceof AuthError)) {
+      forgetPass(); $("refresh").textContent = "Refresh"; return showLock("Passcode not accepted.");
+    }
     const ok = results.filter(r => r.status === "fulfilled").flatMap(r => r.value);
     const failedList = results.filter(r => r.status === "rejected").map(r => r.reason.message);
     const failedNames = channels.filter((c, i) => results[i].status === "rejected").map(c => c.name);
@@ -209,6 +346,7 @@ async function play(v) {
   $("player").classList.add("on");
   document.documentElement.classList.add("lock");
   updateToggle();
+  $("vtitle").textContent = v.title; $("vmeta").textContent = `${v.author} • ${ago(v.published)}`;
   getSegs(v.id); ccDone = false;
   const slot = $("slot"); slot.innerHTML = '<div id="yt"></div>';
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
@@ -280,16 +418,38 @@ addEventListener("pagehide", () => { if (player) saveProgress(); });
 // ---- Channels ----
 function renderChannels() {
   const box = $("chans"); box.textContent = "";
+  const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   for (const c of channels) {
-    const row = document.createElement("div"); row.className = "row";
-    const n = document.createElement("span"); n.textContent = c.name;
-    const b = document.createElement("button"); b.textContent = "Remove";
-    b.onclick = () => { channels = channels.filter(x => x.id !== c.id); save("channels", channels); renderChannels(); };
-    row.append(n, b); box.append(row);
+    const wrap = mk("div", "", "crow"), row = mk("div", "", "row"), info = mk("div"), act = mk("span");
+    info.append(mk("div", c.name), mk("div", (c.tags || []).join(" · ") || "No tags", "ctags"));
+    const tb = mk("button", editing === c.id ? "Done" : "Tags"); tb.style.color = "var(--acc)";
+    tb.onclick = () => { editing = editing === c.id ? null : c.id; renderChannels(); };
+    const rb = mk("button", "Remove");
+    rb.onclick = () => { channels = channels.filter(x => x.id !== c.id); save("channels", channels); renderChannels(); };
+    act.append(tb, rb); row.append(info, act); wrap.append(row);
+    if (editing === c.id) {
+      const ed = mk("div", "", "ed"), chips = mk("div", "", "chips");
+      for (const t of allTags()) {
+        const on = (c.tags || []).includes(t), b = mk("button", t, "chip" + (on ? " on" : ""));
+        b.onclick = () => { c.tags = on ? c.tags.filter(x => x !== t) : [...(c.tags || []), t]; save("channels", channels); renderChannels(); };
+        chips.append(b);
+      }
+      const add = mk("div", "", "add"), inp = mk("input"); inp.placeholder = "New tag, e.g. Science"; inp.maxLength = 24;
+      const ab = mk("button", "Add");
+      ab.onclick = () => {
+        const t = inp.value.trim(); if (!t) return;
+        const name = allTags().find(x => x.toLowerCase() === t.toLowerCase()) || t;
+        if (!(c.tags || []).includes(name)) c.tags = [...(c.tags || []), name];
+        save("channels", channels); renderChannels();
+      };
+      add.append(inp, ab); ed.append(chips, add); wrap.append(ed);
+    }
+    box.append(wrap);
   }
 }
 $("edit").onclick = () => { $("panel").classList.add("on"); renderChannels(); };
 $("done").onclick = () => {
+  editing = null;
   $("panel").classList.remove("on");
   videos = videos.filter(v => channels.some(c => c.name === v.author));
   render(); refresh();
@@ -301,7 +461,8 @@ $("addBtn").onclick = async () => {
     let ch;
     if (/^UC[\w-]{22}$/.test(val)) ch = { id: val, name: val };
     else {
-      const r = await fetch(`${API}/resolve?handle=${encodeURIComponent(val)}`);
+      const r = await fetch(`${API}/resolve?handle=${encodeURIComponent(val)}`, hdr());
+      if (r.status === 401) { forgetPass(); $("panel").classList.remove("on"); return showLock("Passcode not accepted."); }
       if (!r.ok) throw 0;
       ch = await r.json();
     }
@@ -310,6 +471,8 @@ $("addBtn").onclick = async () => {
   } catch { $("msg").textContent = "Couldn't find that channel. Check the handle or paste its UC… ID."; }
 };
 $("refresh").onclick = refresh;
+$("helpBtn").onclick = () => $("help").classList.add("on");
+$("helpDone").onclick = () => $("help").classList.remove("on");
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 render(); refresh();
