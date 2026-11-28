@@ -82,13 +82,15 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #vmeta{color:#98a2b3;font-size:14px;margin:4px 0 16px}
 .ctrls{display:flex;gap:10px;flex-wrap:wrap}
 @media(orientation:landscape){
-#player{padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
-#player.on{display:grid;grid-template-columns:1fr 160px;grid-template-rows:auto 1fr}
-#slot{grid-column:1;grid-row:1/3;aspect-ratio:auto;height:100%}
-#player .top{grid-column:2;grid-row:1;flex-direction:column;align-items:stretch;gap:10px;padding:12px}
-.info{grid-column:2;grid-row:2;padding:0 12px}
+#player{padding:0;flex-direction:row;justify-content:center;align-items:stretch;cursor:pointer}
+#slot{flex:none;width:auto;height:100%;max-width:100%;aspect-ratio:16/9}
+#player .top,.info{position:absolute;z-index:2;right:calc(env(safe-area-inset-right,0px) + 12px);padding:0;transition:opacity .35s}
+#player .top{top:12px;flex-direction:column;align-items:stretch;gap:10px}
+.info{top:122px}
 #vtitle,#vmeta{display:none}
 .ctrls{flex-direction:column}
+#player .pill{background:rgba(28,31,36,.88)}
+#player.hide-ui .top,#player.hide-ui .info{opacity:0;pointer-events:none}
 }
 .logo{display:inline-flex;align-items:center;gap:8px;letter-spacing:-.3px}
 .logo b{font-weight:700}
@@ -144,7 +146,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Speed</b> (under the video): changes playback speed. It's remembered and applies to every video. The default is 1.25x.</li>
     <li><b>Ad Skip: On/Off</b>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
-    <li><b>Full screen</b>: turn your phone sideways. The video fills the screen.</li>
+    <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
 
@@ -209,7 +211,7 @@ let progress = load("progress", {});   // {videoId: {t, d}}  partly watched
 let videos = load("videos", []);
 let speed = load("speed", 1.25);
 let segs = [], skipTimer = null, toastT = null, declined = new Set(), lastSkip = null, skipOn = load("skipOn", true);
-let ccDone = false;
+let ccDone = false, uiT = null, uiPlaying = false;
 let current = null, player = null, timer = null, ytReady = null;
 
 const ago = d => {
@@ -357,7 +359,7 @@ async function play(v) {
   document.documentElement.classList.add("lock");
   updateToggle();
   $("vtitle").textContent = v.title; $("vmeta").textContent = `${v.author} • ${ago(v.published)}`;
-  getSegs(v.id); ccDone = false;
+  getSegs(v.id); ccDone = false; uiPlaying = false; showUi();
   const slot = $("slot"); slot.innerHTML = '<div id="yt"></div>';
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
@@ -369,6 +371,7 @@ async function play(v) {
       events: {
         onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); },
         onStateChange: e => {
+          uiPlaying = e.data === 1; showUi();
           if (e.data === 1) { if (e.target.getPlaybackRate() !== speed) e.target.setPlaybackRate(speed);
             if (!ccDone) { ccDone = true; setTimeout(() => noCaps(e.target), 300); setTimeout(() => noCaps(e.target), 1500); } clearInterval(timer); timer = setInterval(saveProgress, 5000); clearInterval(skipTimer); skipTimer = setInterval(skipCheck, 500); }
           else { clearInterval(timer); clearInterval(skipTimer); if (e.data === 2) saveProgress(); }
@@ -394,7 +397,7 @@ function saveProgress() {
 
 function closePlayer(skipSave) {
   if (!skipSave) saveProgress();
-  clearInterval(timer); clearInterval(skipTimer); segs = []; declined = new Set(); lastSkip = null; $("toast").classList.remove("on");
+  clearInterval(timer); clearInterval(skipTimer); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); segs = []; declined = new Set(); lastSkip = null; $("toast").classList.remove("on");
   try { player && player.destroy(); } catch {}
   player = null;
   $("slot").textContent = "";
@@ -411,6 +414,15 @@ $("toast").onclick = () => {
   if (!lastSkip || !player) return;
   declined.add(lastSkip.i); player.seekTo(lastSkip.t, true); lastSkip = null; $("toast").classList.remove("on");
 };
+// Landscape: the on-screen buttons fade a few seconds after playback starts.
+// Tap the black space beside the video to bring them back.
+function showUi() {
+  const pl = $("player"); pl.classList.remove("hide-ui"); clearTimeout(uiT);
+  if (uiPlaying) uiT = setTimeout(() => pl.classList.add("hide-ui"), 3500);
+}
+$("player").addEventListener("click", e => { if (!e.target.closest("button,select,iframe")) showUi(); });
+$("player").addEventListener("touchstart", e => { if (e.target.closest("button,select")) showUi(); }, { passive: true });
+addEventListener("resize", showUi);
 $("close").onclick = () => closePlayer();
 $("toggle").onclick = () => {
   const id = current.id;
