@@ -5,7 +5,9 @@
 <title>GoodTube</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon.png">
+<meta name="description" content="GoodTube: a calm, ad-light subscription feed. Watch on purpose.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GoodTube">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -88,11 +90,18 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #vtitle,#vmeta{display:none}
 .ctrls{flex-direction:column}
 }
+.logo{display:inline-flex;align-items:center;gap:8px;letter-spacing:-.3px}
+.logo b{font-weight:700}
+.logo span{color:var(--acc);font-weight:700}
+.logo svg{width:28px;height:28px}
+#lock .logo{font-size:30px}
+#lock .logo svg{width:44px;height:44px}
+#lock .tag{color:var(--mute);font-size:17px;margin-top:-4px}
 </style>
 </head>
 <body>
 <header class="bar">
-  <h1>GoodTube</h1>
+  <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>
   <span><button id="refresh">Refresh</button><button id="edit">Channels</button><button id="helpBtn" aria-label="Help">?</button></span>
   <div id="filters"></div>
 </header>
@@ -157,7 +166,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 </div></div>
 
 <div id="lock"><div class="in">
-  <h1>GoodTube</h1>
+  <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>
+  <div class="tag">Watch on purpose.</div>
   <div style="color:var(--mute)">Enter the passcode to continue.</div>
   <input id="pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off">
   <button id="unlock">Unlock</button>
