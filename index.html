@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>GoodTube</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon.png">
@@ -18,7 +18,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html.lock,html.lock body{overflow:hidden}
+html.lock,html.lock body{overflow:hidden;background:#000}
 header{flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid var(--line);z-index:5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
 h1{font-size:20px;margin:0}
@@ -164,6 +164,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
   <h2>Good to know</h2>
   <p id="verHelp"></p>
+  <p id="dbg" style="font-size:12px"></p>
   <ul>
     <li>Your channels, progress, settings and passcode are stored on <b>this device only</b>. They don't sync between your devices, and other people have their own lists.</li>
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
@@ -183,8 +184,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
-const VERSION = "1.1";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "player resize fix";
+const VERSION = "1.2";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "notch crop fix";
 const API = "https://late-mountain-f304.shaun-millward.workers.dev";
 
 const $ = id => document.getElementById(id);
@@ -509,7 +510,14 @@ $("addBtn").onclick = async () => {
   } catch { $("msg").textContent = "Couldn't find that channel. Check the handle or paste its UC… ID."; }
 };
 $("refresh").onclick = refresh;
-$("helpBtn").onclick = () => $("help").classList.add("on");
+const probe = document.createElement("div");
+probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
+document.body.append(probe);
+$("helpBtn").onclick = () => {
+  const c = getComputedStyle(probe);
+  $("dbg").textContent = `Screen ${innerWidth}×${innerHeight}, safe insets top/right/bottom/left: ${[c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(parseInt).join("/")}`;
+  $("help").classList.add("on");
+};
 $("helpDone").onclick = () => $("help").classList.remove("on");
 
 const verText = `GoodTube v${VERSION} · ${BUILD_NOTE}`;
