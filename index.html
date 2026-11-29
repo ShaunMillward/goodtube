@@ -82,7 +82,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #vmeta{color:#98a2b3;font-size:14px;margin:4px 0 16px}
 .ctrls{display:flex;gap:10px;flex-wrap:wrap}
 @media(orientation:landscape){
-#player{padding:0;flex-direction:row;justify-content:center;align-items:stretch;cursor:pointer}
+#player{padding:0;flex-direction:row;justify-content:center;align-items:center;cursor:pointer}
 #slot{flex:none;width:auto;height:100%;max-width:100%;aspect-ratio:16/9}
 #player .top,.info{position:absolute;z-index:2;right:calc(env(safe-area-inset-right,0px) + 12px);padding:0;transition:opacity .35s}
 #player .top{top:12px;flex-direction:column;align-items:stretch;gap:10px}
@@ -360,7 +360,7 @@ async function play(v) {
   updateToggle();
   $("vtitle").textContent = v.title; $("vmeta").textContent = `${v.author} • ${ago(v.published)}`;
   getSegs(v.id); ccDone = false; uiPlaying = false; showUi();
-  const slot = $("slot"); slot.innerHTML = '<div id="yt"></div>';
+  const slot = $("slot"); slot.innerHTML = '<div id="yt"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
     await loadYT();
@@ -369,7 +369,7 @@ async function play(v) {
       width: "100%", height: "100%", videoId: v.id,
       playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: 0, cc_load_policy: 0 },
       events: {
-        onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); },
+        onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); fitPlayer(); },
         onStateChange: e => {
           uiPlaying = e.data === 1; showUi();
           if (e.data === 1) { if (e.target.getPlaybackRate() !== speed) e.target.setPlaybackRate(speed);
@@ -422,7 +422,17 @@ function showUi() {
 }
 $("player").addEventListener("click", e => { if (!e.target.closest("button,select,iframe")) showUi(); });
 $("player").addEventListener("touchstart", e => { if (e.target.closest("button,select")) showUi(); }, { passive: true });
-addEventListener("resize", showUi);
+// Size the video box explicitly and tell YouTube's player, so it re-lays out after rotating
+function fitPlayer() {
+  const slot = $("slot");
+  if (matchMedia("(orientation:landscape)").matches) {
+    const w = Math.min(innerWidth, innerHeight * 16 / 9);
+    slot.style.width = w + "px"; slot.style.height = (w * 9 / 16) + "px";
+  } else { slot.style.width = ""; slot.style.height = ""; }
+  try { if (player && player.setSize) player.setSize(slot.clientWidth, slot.clientHeight); } catch {}
+}
+const refit = () => { showUi(); fitPlayer(); setTimeout(fitPlayer, 300); };
+addEventListener("resize", refit); addEventListener("orientationchange", refit);
 $("close").onclick = () => closePlayer();
 $("toggle").onclick = () => {
   const id = current.id;
