@@ -26,11 +26,33 @@ button{font:inherit;color:inherit;background:none;border:0;padding:8px;cursor:po
 button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .bar button{color:var(--acc);font-weight:600}
 main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
-.v{display:block;width:100%;text-align:left;padding:0;margin:0 0 20px}
+.v{margin:0 0 22px}
+.open{display:block;width:100%;padding:0;text-align:left}
 .th{position:relative;border-radius:10px;overflow:hidden;background:var(--line)}
 .th img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
 .th i{position:absolute;left:0;bottom:0;height:4px;background:var(--acc)}
-.v .t{margin:8px 2px 0;font-weight:600}
+.desc{display:flex;gap:12px;align-items:flex-start;margin-top:10px}
+.avb{padding:0;flex:none;line-height:0}
+.txt{min-width:0}
+.v .t{display:block;text-align:left;padding:0;font-weight:600}
+.chn{padding:0;color:var(--mute);font-size:14px}
+.avatar{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--acc);color:var(--bg);font-weight:700;overflow:hidden;flex:none}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.chead{display:flex;align-items:center;gap:12px;margin:4px 0 18px}
+.back{color:var(--acc);font-size:30px;line-height:1;padding:0 8px 4px 0}
+.cname{font-weight:700;font-size:18px}
+#panel h2{font-size:16px;margin:28px 0 8px}
+.note{color:var(--mute);font-size:14px;margin:0 0 8px}
+.pill2{display:block;margin:8px 0;color:var(--acc);border:1px solid var(--line);border-radius:8px;padding:10px 16px;font-weight:600}
+#pin{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;align-items:center;justify-content:center;padding:24px}
+#pin.on{display:flex}
+#pin .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+#pinOk{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:10px 16px}
+#slot{position:relative}
+.edge{display:none;position:absolute;top:0;bottom:0;width:14%;z-index:3}
+.edge.l{left:0}
+.edge.r{right:0}
+.vch{display:flex;align-items:center;gap:10px;color:#98a2b3;font-size:14px;margin:6px 0 16px;padding:0;text-align:left}
 .v .m{margin:2px 2px 0;color:var(--mute);font-size:14px}
 .v.seen{opacity:.45}
 .empty,.err{color:var(--mute);padding:32px 0;text-align:center}
@@ -79,7 +101,6 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #player select.pill{-webkit-appearance:none;appearance:none}
 .info{padding:16px 16px 0;color:#fff}
 #vtitle{font-weight:600;font-size:17px;line-height:1.3}
-#vmeta{color:#98a2b3;font-size:14px;margin:4px 0 16px}
 .ctrls{display:flex;gap:10px;flex-wrap:wrap}
 @media(orientation:landscape){
 #player{padding:0;flex-direction:row;justify-content:center;align-items:center;cursor:pointer}
@@ -87,10 +108,11 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #player .top,.info{position:absolute;z-index:2;right:calc(env(safe-area-inset-right,0px) + 12px);padding:0;transition:opacity .35s}
 #player .top{top:12px;flex-direction:column;align-items:stretch;gap:10px}
 .info{top:122px}
-#vtitle,#vmeta{display:none}
+#vtitle,.vch{display:none}
 .ctrls{flex-direction:column}
 #player .pill{background:rgba(28,31,36,.88)}
 #player.hide-ui .top,#player.hide-ui .info{opacity:0;pointer-events:none}
+#player.hide-ui .edge{display:block}
 }
 .logo{display:inline-flex;align-items:center;gap:8px;letter-spacing:-.3px}
 .logo b{font-weight:700}
@@ -116,7 +138,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div class="top"><button id="close" class="pill">Close</button><button id="toggle" class="pill">Mark watched</button></div>
   <div id="slot"></div>
   <div class="info">
-    <div id="vtitle"></div><div id="vmeta"></div>
+    <div id="vtitle"></div><button id="vch" class="vch"></button>
     <div class="ctrls">
       <select id="speed" class="pill" aria-label="Playback speed"><option value="1">Speed 1×</option><option value="1.25">Speed 1.25×</option><option value="1.5">Speed 1.5×</option><option value="1.75">Speed 1.75×</option><option value="2">Speed 2×</option></select>
       <button id="skipBtn" class="pill">Ad Skip: On</button>
@@ -130,6 +152,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div class="add"><input id="handle" placeholder="@handle or channel ID (UC…)" autocapitalize="off" autocorrect="off"><button id="addBtn">Add</button></div>
   <div id="msg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <div id="chans"></div>
+  <div id="kids"></div>
   <button id="signout" style="color:#b42318;margin-top:24px">Sign out (forget passcode)</button>
 </div></div>
 
@@ -159,6 +182,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li>A faded video counts as watched: you finished it (about 90%) or marked it. Opening a video for a few seconds doesn't count.</li>
     <li><b>Refresh</b> fetches the latest. It also happens each time you come back to the app.</li>
     <li><b>Tags</b>: in Channels, tap <b>Tags</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos.</li>
+    <li><b>Channel pages</b>: tap a channel's picture or name (on a video, or under the video while it plays) to see just that channel's videos. Tap ‹ to go back. It shows the latest videos YouTube lists for that channel, up to about 15.</li>
+    <li><b>Kids mode</b>: in Channels, set a parent PIN, tap Tags on each channel you've agreed and choose Approved for kids, then turn kids mode on. The app then shows only approved channels, and changing anything needs the PIN. It's a device-level lock, not a full child-safety system: videos still play through YouTube's own player.</li>
     <li>If a channel fails, the message names it and gives a reason: <b>no connection</b> is your signal, <b>error 502</b> means YouTube didn't answer for that channel, and <b>error 404</b> means the channel ID is wrong (remove it and add it again).</li>
   </ul>
 
@@ -170,6 +195,13 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
     <li><b>Sign out</b> (at the bottom of Channels) makes the app forget the passcode on this device.</li>
   </ul>
+</div></div>
+
+<div id="pin"><div class="in">
+  <h1 id="pinTitle">Parent PIN</h1>
+  <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="PIN">
+  <button id="pinOk">OK</button><button id="pinCancel">Cancel</button>
+  <div id="pinmsg" class="err" style="padding:0"></div>
 </div></div>
 
 <div id="lock"><div class="in">
@@ -184,8 +216,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
-const VERSION = "1.2";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "notch crop fix";
+const VERSION = "1.3";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "channel pages and kids mode";
 const API = "https://late-mountain-f304.shaun-millward.workers.dev";
 
 const $ = id => document.getElementById(id);
@@ -210,7 +242,7 @@ $("unlock").onclick = async () => {
 };
 $("signout").onclick = () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); };
 
-let filter = load("filter", "");
+let filter = load("filter", ""), chan = null, feedY = 0, kid = load("kid", false);
 let editing = null;
 let channels = load("channels", []);   // [{id, name}]
 let seen = load("seen", {});           // {videoId: 1}  finished or marked watched
@@ -228,62 +260,77 @@ const ago = d => {
   return "just now";
 };
 
-const allTags = () => [...new Set(channels.flatMap(c => c.tags || []))].sort((a, b) => a.localeCompare(b));
-const tagsFor = v => ((channels.find(c => c.id === v.cid) || channels.find(c => c.name === v.author) || {}).tags || []);
+const mkEl = (tag, cls, text, fn) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (fn) e.onclick = fn; return e; };
+const visible = () => kid ? channels.filter(c => c.kids) : channels;
+const chOf = v => channels.find(c => c.id === v.cid) || channels.find(c => c.name === v.author);
+const allTags = () => [...new Set(visible().flatMap(c => c.tags || []))].sort((a, b) => a.localeCompare(b));
+const tagsFor = v => (chOf(v) || {}).tags || [];
+function avatar(c, size) {
+  const el = mkEl("span", "avatar"); el.style.width = el.style.height = size + "px"; el.style.fontSize = size * 0.45 + "px";
+  const initial = () => ((c && c.name) || "?").replace(/^@/, "").charAt(0).toUpperCase();
+  if (c && c.avatar) { const i = document.createElement("img"); i.alt = ""; i.src = c.avatar; i.onerror = () => { i.remove(); el.textContent = initial(); }; el.append(i); }
+  else el.textContent = initial();
+  return el;
+}
+function openChannel(id) { feedY = window.scrollY; chan = id; render(); window.scrollTo(0, 0); }
+function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); }
 function renderFilters() {
   const box = $("filters"), tags = allTags(); box.textContent = "";
-  box.style.display = tags.length ? "flex" : "none";
+  box.style.display = tags.length && !chan ? "flex" : "none";
   for (const t of ["", ...tags]) {
-    const b = document.createElement("button"); b.className = "chip" + (filter === t ? " on" : ""); b.textContent = t || "All";
+    const b = mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All");
     b.onclick = () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
     box.append(b);
   }
+}
+function card(v) {
+  const c = chOf(v), d = mkEl("div", "v" + (seen[v.id] ? " seen" : ""));
+  const open = mkEl("button", "open", "", () => play(v)), th = mkEl("div", "th");
+  const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.src = `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`; th.append(img);
+  const p = progress[v.id];
+  if (p && !seen[v.id]) { const bar = document.createElement("i"); bar.style.width = Math.min(100, p.t / p.d * 100) + "%"; th.append(bar); }
+  open.append(th);
+  const go = () => { if (c) openChannel(c.id); };
+  const av = mkEl("button", "avb", "", go); av.setAttribute("aria-label", v.author); av.append(avatar(c, 36));
+  const m = mkEl("div", "m"); m.append(mkEl("button", "chn", v.author, go), document.createTextNode(` • ${ago(v.published)}`));
+  const txt = mkEl("div", "txt"); txt.append(mkEl("button", "t", v.title, () => play(v)), m);
+  const desc = mkEl("div", "desc"); desc.append(av, txt);
+  d.append(open, desc); return d;
 }
 
 function render(error) {
   const y = window.scrollY; // keep your place in the list
   if (filter && !allTags().includes(filter)) { filter = ""; save("filter", ""); }
+  if (chan && !visible().some(c => c.id === chan)) chan = null;
   renderFilters();
-  const shown = filter ? videos.filter(v => tagsFor(v).includes(filter)) : videos;
-  const el = $("list");
-  el.textContent = "";
+  const el = $("list"); el.textContent = "";
   if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && !load("tipDone", false)) {
-    const tip = document.createElement("div"); tip.className = "tip";
-    const tx = document.createElement("span"); tx.textContent = "Tip: tap Share, then Add to Home Screen to install GoodTube as an app.";
-    const x = document.createElement("button"); x.textContent = "Got it";
+    const tip = mkEl("div", "tip"), x = mkEl("button", "", "Got it");
     x.onclick = () => { save("tipDone", true); render(); };
-    tip.append(tx, x); el.append(tip);
+    tip.append(mkEl("span", "", "Tip: tap Share, then Add to Home Screen to install GoodTube as an app."), x); el.append(tip);
   }
-  if (error) { const e = document.createElement("div"); e.className = "err"; e.textContent = error; el.append(e); }
-  if (!channels.length) {
-    const e = document.createElement("div"); e.className = "empty";
-    e.textContent = "Welcome to GoodTube. Tap Channels to add a channel by its @handle, or tap ? for a quick guide."; el.append(e); return;
-  }
-  if (filter && !shown.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = `No videos tagged "${filter}" yet.`; el.append(e); }
-  for (const v of shown) {
-    const b = document.createElement("button");
-    b.className = "v" + (seen[v.id] ? " seen" : "");
-    const th = document.createElement("div"); th.className = "th";
-    const img = document.createElement("img");
-    img.loading = "lazy"; img.alt = ""; img.src = `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`;
-    th.append(img);
-    const p = progress[v.id];
-    if (p && !seen[v.id]) { const bar = document.createElement("i"); bar.style.width = Math.min(100, p.t / p.d * 100) + "%"; th.append(bar); }
-    const t = document.createElement("div"); t.className = "t"; t.textContent = v.title;
-    const m = document.createElement("div"); m.className = "m"; m.textContent = `${v.author} • ${ago(v.published)}`;
-    b.append(th, t, m);
-    b.onclick = () => play(v);
-    el.append(b);
-  }
+  if (error) el.append(mkEl("div", "err", error));
+  if (!channels.length) { el.append(mkEl("div", "empty", "Welcome to GoodTube. Tap Channels to add a channel by its @handle, or tap ? for a quick guide.")); return; }
+  if (kid && !visible().length) { el.append(mkEl("div", "empty", "No channels are approved for kids mode yet. A parent can approve some under Parent, then Tags.")); return; }
+  const cur = chan && channels.find(c => c.id === chan);
+  let shown = videos.filter(v => visible().includes(chOf(v)));
+  if (cur) {
+    const info = mkEl("div"); info.append(mkEl("div", "cname", cur.name), mkEl("div", "ctags", (cur.tags || []).join(" · ")));
+    const back = mkEl("button", "back", "‹", backToFeed); back.setAttribute("aria-label", "Back");
+    const head = mkEl("div", "chead"); head.append(back, avatar(cur, 56), info); el.append(head);
+    shown = shown.filter(v => chOf(v) === cur);
+  } else if (filter) shown = shown.filter(v => tagsFor(v).includes(filter));
+  if (!shown.length && (cur || filter)) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
+  for (const v of shown) el.append(card(v));
   window.scrollTo(0, y);
 }
 
 async function refresh() {
   if (!pass) return showLock();
-  if (!channels.length) return render();
+  if (!visible().length) return render();
   $("refresh").textContent = "Loading…";
   try {
-    const results = await Promise.allSettled(channels.map(async c => {
+    const results = await Promise.allSettled(visible().map(async c => {
       let r;
       try { r = await fetch(`${API}/feed?id=${c.id}`, hdr()); } catch { throw new Error(`${c.name} (no connection)`); }
       if (r.status === 401) throw new AuthError("auth");
@@ -301,13 +348,14 @@ async function refresh() {
     }
     const ok = results.filter(r => r.status === "fulfilled").flatMap(r => r.value);
     const failedList = results.filter(r => r.status === "rejected").map(r => r.reason.message);
-    const failedNames = channels.filter((c, i) => results[i].status === "rejected").map(c => c.name);
+    const failedNames = visible().filter((c, i) => results[i].status === "rejected").map(c => c.name);
     if (ok.length) {
       // keep last-known videos from any channel that failed this time
       videos = ok.concat(videos.filter(v => failedNames.includes(v.author))).sort((a, b) => new Date(b.published) - new Date(a.published)).slice(0, 80);
       save("videos", videos);
     }
     render(failedList.length ? "Couldn't load: " + failedList.join(", ") : "");
+    backfill();
   } catch { render("Could not reach the feed. Showing the last saved list."); }
   $("refresh").textContent = "Refresh";
 }
@@ -365,9 +413,11 @@ async function play(v) {
   $("player").classList.add("on");
   document.documentElement.classList.add("lock");
   updateToggle();
-  $("vtitle").textContent = v.title; $("vmeta").textContent = `${v.author} • ${ago(v.published)}`;
+  const pc = chOf(v), vch = $("vch");
+  $("vtitle").textContent = v.title; vch.textContent = ""; vch.append(avatar(pc, 36), mkEl("span", "", `${v.author} • ${ago(v.published)}`));
+  vch.onclick = () => { if (pc) { closePlayer(); openChannel(pc.id); } };
   getSegs(v.id); ccDone = false; uiPlaying = false; showUi();
-  const slot = $("slot"); slot.innerHTML = '<div id="yt"></div>'; fitPlayer();
+  const slot = $("slot"); slot.innerHTML = '<div id="yt"></div><div class="edge l"></div><div class="edge r"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
     await loadYT();
@@ -455,12 +505,68 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => { if (player) saveProgress(); });
 
 // ---- Channels ----
+let backfilled = false;
+async function backfill() {
+  if (backfilled || !pass) return; backfilled = true;
+  let changed = false, renamed = false;
+  for (const c of channels) {
+    if (c.avatar && c.name !== c.id) continue;
+    try {
+      const r = await fetch(`${API}/channel?id=${c.id}`, hdr()); if (!r.ok) continue;
+      const d = await r.json();
+      if (d.avatar) { c.avatar = d.avatar; changed = true; }
+      if (d.name && c.name === c.id) { c.name = d.name; changed = renamed = true; }
+    } catch {}
+  }
+  if (changed) { save("channels", channels); render(); if (renamed) refresh(); }
+}
+
+const enc = new TextEncoder();
+const hashPin = async (pin, salt) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(salt + ":" + pin)))].map(b => b.toString(16).padStart(2, "0")).join("");
+let pinRes = null, pinFails = 0, pinWait = 0;
+function askPin(title) {
+  return new Promise(res => { pinRes = res; $("pinTitle").textContent = title || "Parent PIN"; $("pinmsg").textContent = ""; $("pinIn").value = ""; $("pin").classList.add("on"); $("pinIn").focus(); });
+}
+$("pinOk").onclick = async () => {
+  if (Date.now() < pinWait) { $("pinmsg").textContent = "Too many tries. Wait a moment."; return; }
+  const d = load("pinData", null);
+  if (d && (await hashPin($("pinIn").value, d.salt)) !== d.hash) {
+    if (++pinFails >= 5) { pinFails = 0; pinWait = Date.now() + 30000; }
+    $("pinmsg").textContent = "Wrong PIN."; $("pinIn").value = ""; return;
+  }
+  pinFails = 0; $("pin").classList.remove("on"); pinRes(true);
+};
+$("pinCancel").onclick = () => { $("pin").classList.remove("on"); pinRes(false); };
+const applyKidUi = () => { $("edit").textContent = kid ? "Parent" : "Channels"; };
+function renderKids() {
+  const box = $("kids"); box.textContent = "";
+  box.append(mkEl("h2", "", "Kids mode"), mkEl("p", "note", "Locks GoodTube to channels you approve. Tap Tags on a channel, then Approve for kids. Leaving kids mode or changing channels needs your PIN."));
+  const msg = mkEl("div", "err"); msg.style.cssText = "padding:0 0 8px;text-align:left";
+  if (!load("pinData", null)) {
+    const row = mkEl("div", "add"), inp = mkEl("input"); inp.type = "password"; inp.inputMode = "numeric"; inp.maxLength = 8; inp.placeholder = "Choose a PIN (4 to 8 digits)";
+    row.append(inp, mkEl("button", "", "Save PIN", async () => {
+      if (!/^\d{4,8}$/.test(inp.value)) { msg.textContent = "Use 4 to 8 digits."; return; }
+      const salt = crypto.randomUUID(); save("pinData", { salt, hash: await hashPin(inp.value, salt) }); renderKids();
+    }));
+    box.append(row, msg); return;
+  }
+  if (kid) box.append(mkEl("button", "pill2", "Turn off kids mode", () => { kid = false; save("kid", false); applyKidUi(); renderKids(); renderChannels(); render(); refresh(); }));
+  else {
+    box.append(mkEl("button", "pill2", "Turn on kids mode", () => {
+      if (!channels.some(c => c.kids)) { msg.textContent = "Approve at least one channel first."; return; }
+      kid = true; save("kid", true); editing = null; chan = null; applyKidUi(); $("panel").classList.remove("on"); render(); refresh();
+    }));
+    box.append(mkEl("button", "pill2", "Change PIN", async () => { if (await askPin("Current PIN")) { save("pinData", null); renderKids(); } }));
+  }
+  box.append(msg);
+}
+
 function renderChannels() {
   const box = $("chans"); box.textContent = "";
   const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   for (const c of channels) {
     const wrap = mk("div", "", "crow"), row = mk("div", "", "row"), info = mk("div"), act = mk("span");
-    info.append(mk("div", c.name), mk("div", (c.tags || []).join(" · ") || "No tags", "ctags"));
+    info.append(mk("div", c.name), mk("div", [...(c.kids ? ["Approved for kids"] : []), ...(c.tags || [])].join(" · ") || "No tags", "ctags"));
     const tb = mk("button", editing === c.id ? "Done" : "Tags"); tb.style.color = "var(--acc)";
     tb.onclick = () => { editing = editing === c.id ? null : c.id; renderChannels(); };
     const rb = mk("button", "Remove");
@@ -481,12 +587,14 @@ function renderChannels() {
         if (!(c.tags || []).includes(name)) c.tags = [...(c.tags || []), name];
         save("channels", channels); renderChannels();
       };
-      add.append(inp, ab); ed.append(chips, add); wrap.append(ed);
+      const ap = mk("button", c.kids ? "✓ Approved for kids" : "Approve for kids", "chip" + (c.kids ? " on" : "")); ap.style.marginBottom = "10px";
+      ap.onclick = () => { c.kids = !c.kids; save("channels", channels); renderChannels(); };
+      add.append(inp, ab); ed.append(ap, chips, add); wrap.append(ed);
     }
     box.append(wrap);
   }
 }
-$("edit").onclick = () => { $("panel").classList.add("on"); renderChannels(); };
+$("edit").onclick = async () => { if (kid && !(await askPin("Parent PIN"))) return; $("panel").classList.add("on"); renderChannels(); renderKids(); };
 $("done").onclick = () => {
   editing = null;
   $("panel").classList.remove("on");
@@ -533,7 +641,7 @@ $("ver").onclick = async () => {
 };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-render(); refresh();
+applyKidUi(); render(); refresh();
 </script>
 </body>
 </html>
