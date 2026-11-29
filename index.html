@@ -99,6 +99,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #lock .logo{font-size:30px}
 #lock .logo svg{width:44px;height:44px}
 #lock .tag{color:var(--mute);font-size:17px;margin-top:-4px}
+#foot{text-align:center;padding:0 0 40px}
+#ver{color:var(--mute);font-size:12px;opacity:.8}
 </style>
 </head>
 <body>
@@ -108,6 +110,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div id="filters"></div>
 </header>
 <main id="list"></main>
+<footer id="foot"><button id="ver"></button></footer>
 
 <div id="player">
   <div class="top"><button id="close" class="pill">Close</button><button id="toggle" class="pill">Mark watched</button></div>
@@ -160,6 +163,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   </ul>
 
   <h2>Good to know</h2>
+  <p id="verHelp"></p>
   <ul>
     <li>Your channels, progress, settings and passcode are stored on <b>this device only</b>. They don't sync between your devices, and other people have their own lists.</li>
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
@@ -179,6 +183,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
+const VERSION = "1.1";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "player resize fix";
 const API = "https://late-mountain-f304.shaun-millward.workers.dev";
 
 const $ = id => document.getElementById(id);
@@ -505,6 +511,18 @@ $("addBtn").onclick = async () => {
 $("refresh").onclick = refresh;
 $("helpBtn").onclick = () => $("help").classList.add("on");
 $("helpDone").onclick = () => $("help").classList.remove("on");
+
+const verText = `GoodTube v${VERSION} · ${BUILD_NOTE}`;
+$("ver").textContent = verText + " · tap to reload";
+$("verHelp").textContent = "Version: " + verText;
+// Tap the version to clear cached copies of the app and reload it fresh
+$("ver").onclick = async () => {
+  try {
+    for (const k of await caches.keys()) await caches.delete(k);
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  } catch {}
+  location.reload();
+};
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 render(); refresh();
