@@ -78,6 +78,14 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 #help p,#help li{color:var(--mute);margin:6px 0}
 #help ul,#help ol{padding-left:20px;margin:0}
 #help b{color:var(--ink)}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:15;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 40px}
+.sheet.on{display:block}
+.sheet .in{max-width:640px;margin:0 auto}
+.sheet h2{font-size:16px;margin:28px 0 8px}
+.lrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lrow .lt{flex:1;min-width:0;text-align:left;padding:0}
+.lrow .ls{color:var(--mute);font-size:13px}
+.lrow .rm{color:#b42318}
 #panel{position:fixed;inset:0;background:var(--bg);z-index:15;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 40px}
 #panel.on{display:block}
 #panel .in{max-width:640px;margin:0 auto}
@@ -114,12 +122,12 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #player.hide-ui .top,#player.hide-ui .info{opacity:0;pointer-events:none}
 #player.hide-ui .edge{display:block}
 }
-.logo{display:inline-flex;align-items:center;gap:8px;letter-spacing:-.3px}
+.logo{display:inline-flex;align-items:center;letter-spacing:-.3px}
 .logo b{font-weight:700}
 .logo span{color:var(--acc);font-weight:700}
-.logo svg{width:28px;height:28px}
+.logo svg{width:28px;height:28px;margin-right:8px}
 #lock .logo{font-size:30px}
-#lock .logo svg{width:44px;height:44px}
+#lock .logo svg{width:44px;height:44px;margin-right:12px}
 #lock .tag{color:var(--mute);font-size:17px;margin-top:-4px}
 #foot{text-align:center;padding:0 0 40px}
 #ver{color:var(--mute);font-size:12px;opacity:.8}
@@ -128,7 +136,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 <body>
 <header class="bar">
   <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>
-  <span><button id="refresh">Refresh</button><button id="edit">Channels</button><button id="helpBtn" aria-label="Help">?</button></span>
+  <span><button id="refresh" aria-label="Refresh">↻</button><button id="edit">Channels</button><button id="linkBtn">Link</button><button id="helpBtn" aria-label="Help">?</button></span>
   <div id="filters"></div>
 </header>
 <main id="list"></main>
@@ -180,8 +188,9 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <ul>
     <li>A thin bar on a thumbnail means you're part-way through. The video resumes where you stopped.</li>
     <li>A faded video counts as watched: you finished it (about 90%) or marked it. Opening a video for a few seconds doesn't count.</li>
-    <li><b>Refresh</b> fetches the latest. It also happens each time you come back to the app.</li>
+    <li><b>↻</b> (top right) fetches the latest straight away. The app also refreshes itself when you come back to it, at most every 10 minutes.</li>
     <li><b>Tags</b>: in Channels, tap <b>Tags</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos.</li>
+    <li><b>Play a link</b>: tap <b>Link</b>, paste any YouTube link (or tap Paste from clipboard) and it plays here with the same speed, ad skip and resume. Recent links are listed there. iPhones don't let web apps become the app that opens YouTube links, so copy the link first, then open GoodTube.</li>
     <li><b>Channel pages</b>: tap a channel's picture or name (on a video, or under the video while it plays) to see just that channel's videos. Tap ‹ to go back. It shows the latest videos YouTube lists for that channel, up to about 15.</li>
     <li><b>Kids mode</b>: in Channels, set a parent PIN, tap Tags on each channel you've agreed and choose Approved for kids, then turn kids mode on. The app then shows only approved channels, and changing anything needs the PIN. It's a device-level lock, not a full child-safety system: videos still play through YouTube's own player.</li>
     <li>If a channel fails, the message names it and gives a reason: <b>no connection</b> is your signal, <b>error 502</b> means YouTube didn't answer for that channel, and <b>error 404</b> means the channel ID is wrong (remove it and add it again).</li>
@@ -195,6 +204,15 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
     <li><b>Sign out</b> (at the bottom of Channels) makes the app forget the passcode on this device.</li>
   </ul>
+</div></div>
+
+<div id="linkp" class="sheet"><div class="in">
+  <div class="bar" style="display:flex;justify-content:space-between;align-items:center"><h1>Play a link</h1><button id="linkDone">Done</button></div>
+  <div class="add"><input id="linkIn" placeholder="Paste a YouTube link" autocapitalize="off" autocorrect="off"><button id="linkGo">Play</button></div>
+  <button id="linkPaste" class="pill2">Paste from clipboard and play</button>
+  <div id="linkMsg" class="err" style="padding:0 0 8px;text-align:left"></div>
+  <h2>Recent links</h2>
+  <div id="linkList"></div>
 </div></div>
 
 <div id="pin"><div class="in">
@@ -216,8 +234,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
-const VERSION = "1.3";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "channel pages and kids mode";
+const VERSION = "1.5";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "play a link";
 const API = "https://late-mountain-f304.shaun-millward.workers.dev";
 
 const $ = id => document.getElementById(id);
@@ -237,11 +255,13 @@ $("unlock").onclick = async () => {
     if (r.status === 401) { $("lockmsg").textContent = "Passcode not accepted."; return; }
     if (!r.ok) throw 0;
     pass = v; save("pass", pass); $("pass").value = ""; $("lockmsg").textContent = "";
-    $("lock").classList.remove("on"); refresh();
+    $("lock").classList.remove("on"); refresh(); openPending();
   } catch { $("lockmsg").textContent = "Couldn't reach the server."; }
 };
 $("signout").onclick = () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); };
 
+let lastOk = load("lastOk", 0);
+const stale = () => !videos.length || Date.now() - lastOk > 600000;
 let filter = load("filter", ""), chan = null, feedY = 0, kid = load("kid", false);
 let editing = null;
 let channels = load("channels", []);   // [{id, name}]
@@ -328,13 +348,16 @@ function render(error) {
 async function refresh() {
   if (!pass) return showLock();
   if (!visible().length) return render();
-  $("refresh").textContent = "Loading…";
+  $("refresh").textContent = "…";
   try {
     const results = await Promise.allSettled(visible().map(async c => {
       let r;
-      try { r = await fetch(`${API}/feed?id=${c.id}`, hdr()); } catch { throw new Error(`${c.name} (no connection)`); }
+      try { r = await fetch(`${API}/feed?id=${c.id}`, hdr()); } catch { throw Object.assign(new Error(`${c.name} (no connection)`), { code: "no connection" }); }
       if (r.status === 401) throw new AuthError("auth");
-      if (!r.ok) throw new Error(`${c.name} (error ${r.status})`);
+      if (!r.ok) {
+        const why = r.status === 502 ? (await r.text()).replace("upstream failed:", "").trim() : "";
+        throw Object.assign(new Error(`${c.name} (error ${r.status})`), { code: `error ${r.status}`, why });
+      }
       const xml = new DOMParser().parseFromString(await r.text(), "text/xml");
       return [...xml.getElementsByTagName("entry")].map(e => ({
         id: e.getElementsByTagName("yt:videoId")[0].textContent,
@@ -344,20 +367,25 @@ async function refresh() {
       }));
     }));
     if (results.some(r => r.status === "rejected" && r.reason instanceof AuthError)) {
-      forgetPass(); $("refresh").textContent = "Refresh"; return showLock("Passcode not accepted.");
+      forgetPass(); $("refresh").textContent = "↻"; return showLock("Passcode not accepted.");
     }
     const ok = results.filter(r => r.status === "fulfilled").flatMap(r => r.value);
-    const failedList = results.filter(r => r.status === "rejected").map(r => r.reason.message);
+    const failedRs = results.filter(r => r.status === "rejected").map(r => r.reason);
+    const failedList = failedRs.map(e => e.message);
     const failedNames = visible().filter((c, i) => results[i].status === "rejected").map(c => c.name);
     if (ok.length) {
       // keep last-known videos from any channel that failed this time
       videos = ok.concat(videos.filter(v => failedNames.includes(v.author))).sort((a, b) => new Date(b.published) - new Date(a.published)).slice(0, 80);
       save("videos", videos);
     }
-    render(failedList.length ? "Couldn't load: " + failedList.join(", ") : "");
+    const msg = !failedRs.length ? "" : failedRs.length > 3
+      ? `Couldn't load ${failedRs.length} of ${results.length} channels (${[...new Set(failedRs.map(e => e.code))].join(", ")}${failedRs[0].why ? "; YouTube replied " + failedRs[0].why : ""}). Showing saved videos. Try again in a few minutes.`
+      : "Couldn't load: " + failedList.join(", ");
+    if (!failedRs.length) { lastOk = Date.now(); save("lastOk", lastOk); }
+    render(msg);
     backfill();
   } catch { render("Could not reach the feed. Showing the last saved list."); }
-  $("refresh").textContent = "Refresh";
+  $("refresh").textContent = "↻";
 }
 
 // ---- Player with progress tracking (YouTube IFrame API) ----
@@ -414,7 +442,7 @@ async function play(v) {
   document.documentElement.classList.add("lock");
   updateToggle();
   const pc = chOf(v), vch = $("vch");
-  $("vtitle").textContent = v.title; vch.textContent = ""; vch.append(avatar(pc, 36), mkEl("span", "", `${v.author} • ${ago(v.published)}`));
+  $("vtitle").textContent = v.title; vch.textContent = ""; vch.append(avatar(pc, 36), mkEl("span", "", v.author ? `${v.author}${v.published ? " • " + ago(v.published) : ""}` : "Shared link"));
   vch.onclick = () => { if (pc) { closePlayer(); openChannel(pc.id); } };
   getSegs(v.id); ccDone = false; uiPlaying = false; showUi();
   const slot = $("slot"); slot.innerHTML = '<div id="yt"></div><div class="edge l"></div><div class="edge r"></div>'; fitPlayer();
@@ -500,7 +528,7 @@ $("toggle").onclick = () => {
 // Save when the app is backgrounded or the screen locks
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (player) saveProgress(); }
-  else if (!$("player").classList.contains("on")) refresh();
+  else if (!$("player").classList.contains("on") && stale()) refresh();
 });
 addEventListener("pagehide", () => { if (player) saveProgress(); });
 
@@ -537,7 +565,7 @@ $("pinOk").onclick = async () => {
   pinFails = 0; $("pin").classList.remove("on"); pinRes(true);
 };
 $("pinCancel").onclick = () => { $("pin").classList.remove("on"); pinRes(false); };
-const applyKidUi = () => { $("edit").textContent = kid ? "Parent" : "Channels"; };
+const applyKidUi = () => { $("edit").textContent = kid ? "Parent" : "Channels"; $("linkBtn").style.display = kid ? "none" : ""; };
 function renderKids() {
   const box = $("kids"); box.textContent = "";
   box.append(mkEl("h2", "", "Kids mode"), mkEl("p", "note", "Locks GoodTube to channels you approve. Tap Tags on a channel, then Approve for kids. Leaving kids mode or changing channels needs your PIN."));
@@ -618,6 +646,63 @@ $("addBtn").onclick = async () => {
   } catch { $("msg").textContent = "Couldn't find that channel. Check the handle or paste its UC… ID."; }
 };
 $("refresh").onclick = refresh;
+
+// ---- Play a link ----
+let linked = load("linked", []);   // [{id, title, author, cid}] newest first
+const parseVid = t => {
+  t = (t || "").trim(); if (/^[\w-]{11}$/.test(t)) return t;
+  try {
+    const u = new URL(t.includes("://") ? t : "https://" + t), host = u.hostname.replace(/^(www|m|music)\./, "");
+    let id = null;
+    if (host === "youtu.be") id = u.pathname.slice(1, 12);
+    else if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+      id = u.searchParams.get("v") || ((u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{11})/) || [])[1]);
+    }
+    return id && /^[\w-]{11}$/.test(id.slice(0, 11)) ? id.slice(0, 11) : null;
+  } catch { return null; }
+};
+function renderLinks() {
+  const box = $("linkList"); box.textContent = "";
+  if (!linked.length) { box.append(mkEl("div", "note", "Nothing yet. Links you play appear here.")); return; }
+  for (const v of linked) {
+    const row = mkEl("div", "lrow"), p = progress[v.id];
+    const status = seen[v.id] ? "Watched" : p ? Math.round(p.t / p.d * 100) + "% watched" : "";
+    const t = mkEl("button", "lt"); t.append(mkEl("div", "", v.title), mkEl("div", "ls", [v.author, status].filter(Boolean).join(" • ")));
+    t.onclick = () => { $("linkp").classList.remove("on"); play(v); };
+    row.append(t, mkEl("button", "rm", "Remove", () => { linked = linked.filter(x => x.id !== v.id); save("linked", linked); renderLinks(); }));
+    box.append(row);
+  }
+}
+async function playLink(input) {
+  const id = parseVid(input), msg = $("linkMsg");
+  if (!id) { msg.textContent = "That doesn't look like a YouTube link."; return; }
+  msg.textContent = "Looking up…";
+  let v = { id, title: "YouTube video", author: "", published: null };
+  try {
+    const r = await fetch(`${API}/video?id=${id}`, hdr());
+    if (r.status === 401) { forgetPass(); $("linkp").classList.remove("on"); return showLock("Passcode not accepted."); }
+    if (r.status === 404) { msg.textContent = "That video can't be played here. It may be private, removed, or not allowed to be embedded."; return; }
+    if (r.ok) { const d = await r.json(); v.title = d.title || v.title; v.author = d.author || ""; }
+  } catch {}   // network trouble: play anyway with a placeholder title
+  const ch = v.author && channels.find(c => c.name.toLowerCase() === v.author.toLowerCase());
+  if (ch) v.cid = ch.id;
+  linked = [v, ...linked.filter(x => x.id !== id)].slice(0, 30); save("linked", linked);
+  msg.textContent = ""; $("linkIn").value = ""; $("linkp").classList.remove("on");
+  play(v);
+}
+$("linkBtn").onclick = () => { $("linkMsg").textContent = ""; renderLinks(); $("linkp").classList.add("on"); };
+$("linkDone").onclick = () => $("linkp").classList.remove("on");
+$("linkGo").onclick = () => playLink($("linkIn").value);
+$("linkPaste").onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); $("linkIn").value = t; playLink(t); }
+  catch { $("linkMsg").textContent = "Couldn't read the clipboard. Paste into the box instead."; }
+};
+// A link can also arrive as ?v=<id or link>, e.g. from an iOS Shortcut
+let pendingV = new URLSearchParams(location.search).get("v");
+function openPending() {
+  if (!pendingV || !pass || kid) return;
+  const x = pendingV; pendingV = null; history.replaceState(null, "", location.pathname); playLink(x);
+}
 const probe = document.createElement("div");
 probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
 document.body.append(probe);
@@ -641,7 +726,7 @@ $("ver").onclick = async () => {
 };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-applyKidUi(); render(); refresh();
+applyKidUi(); render(); if (stale()) refresh(); openPending();
 </script>
 </body>
 </html>
