@@ -4,3 +4,5 @@ worker.js
 README.md
 .git
 node_modules
+.wrangler
+.github
