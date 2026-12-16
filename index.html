@@ -11,7 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GoodTube">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#14181f">
+<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181f" media="(prefers-color-scheme: dark)">
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4}}
@@ -167,6 +168,15 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 <div id="help"><div class="in">
   <div class="bar" style="display:flex;justify-content:space-between;align-items:center"><h1>How GoodTube works</h1><button id="helpDone">Done</button></div>
 
+  <h2>Install it on your phone</h2>
+  <ul>
+    <li><b>iPhone or iPad:</b> open GoodTube in <b>Safari</b>, tap the Share button, then <b>Add to Home Screen</b>.</li>
+    <li><b>Android (Chrome):</b> tap the three-dot menu, then <b>Install app</b> (or <b>Add to Home screen</b>). Chrome may also show an Install button at the top of the feed. Once installed, you can share a YouTube link from the YouTube app straight to GoodTube.</li>
+    <li><b>Android (Samsung Internet):</b> tap the menu, then <b>Add page to</b>, then <b>Home screen</b>.</li>
+    <li><b>Android (Firefox):</b> tap the three-dot menu, then <b>Install</b>.</li>
+    <li>The Android back button or swipe closes the video or screen you're on before it leaves the app.</li>
+  </ul>
+
   <h2>Getting started</h2>
   <ol>
     <li>Tap <b>Channels</b>, type a channel's @handle (like <b>@smartereveryday</b>) and tap Add.</li>
@@ -234,8 +244,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
-const VERSION = "1.5";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "play a link";
+const VERSION = "1.7";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Android support";
 const API = "https://late-mountain-f304.shaun-millward.workers.dev";
 
 const $ = id => document.getElementById(id);
@@ -260,7 +270,7 @@ $("unlock").onclick = async () => {
 };
 $("signout").onclick = () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); };
 
-let lastOk = load("lastOk", 0);
+let lastOk = load("lastOk", 0), chCache = load("chCache", {});
 const stale = () => !videos.length || Date.now() - lastOk > 600000;
 let filter = load("filter", ""), chan = null, feedY = 0, kid = load("kid", false);
 let editing = null;
@@ -280,6 +290,10 @@ const ago = d => {
   return "just now";
 };
 
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; render(); });
+addEventListener("appinstalled", () => { save("tipDone", true); installEvt = null; render(); });
 const mkEl = (tag, cls, text, fn) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (fn) e.onclick = fn; return e; };
 const visible = () => kid ? channels.filter(c => c.kids) : channels;
 const chOf = v => channels.find(c => c.id === v.cid) || channels.find(c => c.name === v.author);
@@ -324,10 +338,16 @@ function render(error) {
   if (chan && !visible().some(c => c.id === chan)) chan = null;
   renderFilters();
   const el = $("list"); el.textContent = "";
-  if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone && !load("tipDone", false)) {
+  const ios = /iPhone|iPad/.test(navigator.userAgent), android = /Android/.test(navigator.userAgent);
+  if ((ios || android) && !isStandalone() && !load("tipDone", false)) {
     const tip = mkEl("div", "tip"), x = mkEl("button", "", "Got it");
     x.onclick = () => { save("tipDone", true); render(); };
-    tip.append(mkEl("span", "", "Tip: tap Share, then Add to Home Screen to install GoodTube as an app."), x); el.append(tip);
+    const text = ios ? "Tip: tap Share, then Add to Home Screen to install GoodTube as an app."
+      : installEvt ? "Install GoodTube as an app on this phone."
+      : "Tip: open your browser's menu (the three dots), then tap Install app or Add to Home screen.";
+    tip.append(mkEl("span", "", text));
+    if (installEvt) tip.append(mkEl("button", "", "Install", async () => { installEvt.prompt(); installEvt = null; render(); }));
+    tip.append(x); el.append(tip);
   }
   if (error) el.append(mkEl("div", "err", error));
   if (!channels.length) { el.append(mkEl("div", "empty", "Welcome to GoodTube. Tap Channels to add a channel by its @handle, or tap ? for a quick guide.")); return; }
@@ -343,29 +363,53 @@ function render(error) {
   if (!shown.length && (cur || filter)) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
   for (const v of shown) el.append(card(v));
   window.scrollTo(0, y);
+  syncLayers();
 }
 
-async function refresh() {
+// Run tasks with at most n in flight, returning results shaped like Promise.allSettled
+async function pool(items, n, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) {
+      const k = i++;
+      try { out[k] = { status: "fulfilled", value: await fn(items[k]) }; } catch (e) { out[k] = { status: "rejected", reason: e }; }
+    }
+  }));
+  return out;
+}
+
+async function refresh(force) {
   if (!pass) return showLock();
   if (!visible().length) return render();
   $("refresh").textContent = "…";
   try {
-    const results = await Promise.allSettled(visible().map(async c => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    let throttled = false;
+    const ttl = (force ? 3 : 15) * 60000;   // reuse a channel's feed fetched recently
+    const results = await pool(visible(), 4, async c => {
+      const hit = chCache[c.id];
+      if (hit && Date.now() - hit.at < ttl) return hit.items;
+      if (throttled) throw Object.assign(new Error(`${c.name} (skipped)`), { code: "skipped" });
+      await sleep(120);
       let r;
       try { r = await fetch(`${API}/feed?id=${c.id}`, hdr()); } catch { throw Object.assign(new Error(`${c.name} (no connection)`), { code: "no connection" }); }
       if (r.status === 401) throw new AuthError("auth");
       if (!r.ok) {
         const why = r.status === 502 ? (await r.text()).replace("upstream failed:", "").trim() : "";
+        if (r.status === 429 || r.status === 503 || /429|503/.test(why)) throttled = true;
         throw Object.assign(new Error(`${c.name} (error ${r.status})`), { code: `error ${r.status}`, why });
       }
       const xml = new DOMParser().parseFromString(await r.text(), "text/xml");
-      return [...xml.getElementsByTagName("entry")].map(e => ({
+      const items = [...xml.getElementsByTagName("entry")].map(e => ({
         id: e.getElementsByTagName("yt:videoId")[0].textContent,
         title: e.getElementsByTagName("title")[0].textContent,
         published: e.getElementsByTagName("published")[0].textContent,
         author: c.name, cid: c.id,
       }));
-    }));
+      chCache[c.id] = { at: Date.now(), items };
+      return items;
+    });
+    save("chCache", chCache);
     if (results.some(r => r.status === "rejected" && r.reason instanceof AuthError)) {
       forgetPass(); $("refresh").textContent = "↻"; return showLock("Passcode not accepted.");
     }
@@ -378,8 +422,9 @@ async function refresh() {
       videos = ok.concat(videos.filter(v => failedNames.includes(v.author))).sort((a, b) => new Date(b.published) - new Date(a.published)).slice(0, 80);
       save("videos", videos);
     }
+    const why0 = (failedRs.find(e => e.why) || {}).why;
     const msg = !failedRs.length ? "" : failedRs.length > 3
-      ? `Couldn't load ${failedRs.length} of ${results.length} channels (${[...new Set(failedRs.map(e => e.code))].join(", ")}${failedRs[0].why ? "; YouTube replied " + failedRs[0].why : ""}). Showing saved videos. Try again in a few minutes.`
+      ? `Couldn't load ${failedRs.length} of ${results.length} channels (${[...new Set(failedRs.filter(e => e.code !== "skipped").map(e => e.code))].join(", ")}${why0 ? "; YouTube replied " + why0 : ""}).${throttled ? " YouTube is limiting requests, so I stopped early." : ""} Showing saved videos. Wait 10 to 15 minutes before trying again.`
       : "Couldn't load: " + failedList.join(", ");
     if (!failedRs.length) { lastOk = Date.now(); save("lastOk", lastOk); }
     render(msg);
@@ -546,7 +591,7 @@ async function backfill() {
       if (d.name && c.name === c.id) { c.name = d.name; changed = renamed = true; }
     } catch {}
   }
-  if (changed) { save("channels", channels); render(); if (renamed) refresh(); }
+  if (changed) { save("channels", channels); render(); if (renamed) { chCache = {}; save("chCache", chCache); refresh(); } }
 }
 
 const enc = new TextEncoder();
@@ -645,12 +690,35 @@ $("addBtn").onclick = async () => {
     save("channels", channels); $("handle").value = ""; $("msg").textContent = ""; renderChannels();
   } catch { $("msg").textContent = "Couldn't find that channel. Check the handle or paste its UC… ID."; }
 };
+// ---- Back button / back gesture closes the top-most screen instead of leaving the app ----
+const dom = (id, btn) => ({ isOpen: () => $(id).classList.contains("on"), close: () => $(btn).click() });
+const LAYERS = [dom("player", "close"), dom("panel", "done"), dom("help", "helpDone"), dom("linkp", "linkDone"), dom("pin", "pinCancel"),
+  { isOpen: () => !!chan, close: () => backToFeed() }];
+let stack = [], sentinel = false, skipPops = 0, settleT = null;
+function settle() {
+  clearTimeout(settleT);
+  settleT = setTimeout(() => {
+    if (stack.length && !sentinel) { history.pushState({ gt: 1 }, ""); sentinel = true; }
+    else if (!stack.length && sentinel) { skipPops++; sentinel = false; history.back(); }
+  }, 250);
+}
+function syncLayers() {
+  for (const l of LAYERS) { const i = stack.indexOf(l); if (l.isOpen()) { if (i < 0) stack.push(l); } else if (i >= 0) stack.splice(i, 1); }
+  settle();
+}
+for (const id of ["player", "panel", "help", "linkp", "pin"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
+addEventListener("popstate", () => {
+  if (skipPops) { skipPops--; return; }
+  sentinel = false;
+  const l = stack.pop(); if (l) l.close();
+  syncLayers();
+});
 $("refresh").onclick = refresh;
 
 // ---- Play a link ----
 let linked = load("linked", []);   // [{id, title, author, cid}] newest first
 const parseVid = t => {
-  t = (t || "").trim(); if (/^[\w-]{11}$/.test(t)) return t;
+  t = (t || "").trim(); const um = t.match(/https?:\/\/\S+/); if (um) t = um[0]; if (/^[\w-]{11}$/.test(t)) return t;
   try {
     const u = new URL(t.includes("://") ? t : "https://" + t), host = u.hostname.replace(/^(www|m|music)\./, "");
     let id = null;
@@ -698,7 +766,8 @@ $("linkPaste").onclick = async () => {
   catch { $("linkMsg").textContent = "Couldn't read the clipboard. Paste into the box instead."; }
 };
 // A link can also arrive as ?v=<id or link>, e.g. from an iOS Shortcut
-let pendingV = new URLSearchParams(location.search).get("v");
+const qp = new URLSearchParams(location.search);
+let pendingV = qp.get("v") || qp.get("url") || qp.get("text") || qp.get("title");
 function openPending() {
   if (!pendingV || !pass || kid) return;
   const x = pendingV; pendingV = null; history.replaceState(null, "", location.pathname); playLink(x);
