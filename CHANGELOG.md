@@ -2,6 +2,19 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.4] - 2026-12-19
+
+### Added
+- Accounts: username and password sign-in alongside passcodes. A passcode is needed to create an account, so passcodes work as invites.
+- Account holders sync channels, tags, kids approvals, played links, progress, watched marks, speed and Ad Skip between devices.
+- Account page under Channels: change password (signs out other devices), sign out, sign out everywhere, delete account (removes all synced data).
+- Sessions use an httpOnly, Secure, SameSite=Strict cookie (90 days from last use); only its hash is stored.
+- Passwords are hashed with salted PBKDF2-SHA256 (`PBKDF2_ITERATIONS`, default 20,000 for the free plan; upgraded on next sign-in when raised).
+
+### Changed
+- Sync and the iPhone Safari hand-off are now for accounts only. Passcode users keep everything on the device.
+- API POSTs must be JSON (blocks cross-site form posts).
+
 ## [2.3] - 2026-12-19
 
 ### Added

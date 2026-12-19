@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect, eachCase } from "./expect.js";
-import { parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor } from "../shared.js";
+import { parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv } from "../shared.js";
 
 describe("parseVid", () => {
   eachCase(it, [
@@ -88,5 +88,38 @@ describe("prune and itemFor", () => {
     expect(itemFor("x", { x: 1 }, {})).toEqual({ v: "x", t: 0, d: 0, seen: 1 });
     expect(itemFor("x", {}, { x: { t: 5, d: 9 } })).toEqual({ v: "x", t: 5, d: 9, seen: 0 });
     expect(itemFor("x", {}, {})).toEqual({ v: "x", t: 0, d: 0, seen: 0 });
+  });
+});
+
+describe("account sync of channels, links and settings", () => {
+  const CH = "UC" + "a".repeat(22), CH2 = "UC" + "b".repeat(22);
+  const state = { channels: [{ id: CH, name: "A", tags: ["Science"], added: 1 }], linked: [{ id: "vvvvvvvvvvv", title: "T", at: 5 }], speed: 1.25, skipOn: true };
+  it("projects local state to keys and finds what changed since the snapshot", () => {
+    const now = projectKv(state);
+    expect(Object.keys(now).sort()).toEqual([`ch:${CH}`, "link:vvvvvvvvvvv", "set:skipOn", "set:speed"]);
+    const snap = { ...now, [`ch:${CH2}`]: { name: "gone" } };
+    snap["set:speed"] = 2;
+    expect(diffKv(now, snap).sort()).toEqual([`ch:${CH2}`, "set:speed"]);
+    expect(diffKv(now, now)).toEqual([]);
+  });
+  it("applies server changes: adds, removes and settings, keeping channel order", () => {
+    const { state: s, changed } = applyKv(state, [
+      { k: `ch:${CH2}`, v: { name: "B", tags: [], added: 0 } },
+      { k: "link:vvvvvvvvvvv", v: null },
+      { k: "set:speed", v: 9 },
+    ]);
+    expect(changed).toBe(true);
+    expect(s.channels.map(c => c.id)).toEqual([CH2, CH]);
+    expect(s.linked).toEqual([]);
+    expect(s.speed).toBe(2);
+  });
+  it("skips keys with unsent local changes and ignores malformed keys", () => {
+    const { state: s } = applyKv(state, [{ k: `ch:${CH}`, v: null }, { k: "ch:nope", v: { name: "x" } }], { [`ch:${CH}`]: 1 });
+    expect(s.channels.map(c => c.id)).toEqual([CH]);
+  });
+  it("round-trips: applying a projection gives back the same projection", () => {
+    const p = projectKv(state);
+    const { state: s } = applyKv({ channels: [], linked: [] }, Object.entries(p).map(([k, v]) => ({ k, v })));
+    expect(projectKv(s)).toEqual(p);
   });
 });

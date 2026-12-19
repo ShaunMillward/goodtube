@@ -130,3 +130,50 @@ export function prune(map, max, keep = new Set()) {
   for (const id of ordered) if (n++ < max || keep.has(id)) out[id] = map[id];
   return out;
 }
+
+// ---- Account sync of channels, linked videos and settings ----
+// Local state is projected to a flat {key: value} map, the same shape the Worker stores. Comparing it with
+// the last state the server confirmed (the "snapshot") tells us what changed here and needs sending.
+
+/** Local state -> {"ch:UC…": {...}, "link:<id>": {...}, "set:speed": 1.25, "set:skipOn": true}. */
+export function projectKv({ channels = [], linked = [], speed, skipOn }) {
+  const out = {};
+  for (const c of channels) out["ch:" + c.id] = { name: c.name || "", avatar: c.avatar || "", tags: c.tags || [], kids: !!c.kids, added: c.added || 0 };
+  for (const v of linked) out["link:" + v.id] = { title: v.title || "", author: v.author || "", cid: v.cid || "", at: v.at || 0 };
+  if (speed !== undefined) out["set:speed"] = speed;
+  if (skipOn !== undefined) out["set:skipOn"] = !!skipOn;
+  return out;
+}
+
+/** Keys whose value differs between the current projection and the snapshot (removed keys included). */
+export function diffKv(current, snap) {
+  const keys = new Set([...Object.keys(current), ...Object.keys(snap)]);
+  return [...keys].filter(k => JSON.stringify(current[k] ?? null) !== JSON.stringify(snap[k] ?? null));
+}
+
+/**
+ * Applies server entries [{k, v}] to local state. v === null removes the channel or link.
+ * Entries whose key has unsent local changes (in `dirty`) are skipped. Returns {state, changed}.
+ */
+export function applyKv(state, entries, dirty = {}) {
+  let { channels = [], linked = [], speed, skipOn } = state;
+  let changed = false;
+  for (const { k, v } of entries || []) {
+    if (typeof k !== "string" || dirty[k]) continue;
+    const [kind, id] = [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1)];
+    if (kind === "ch" && CHANNEL_RE.test(id)) {
+      const rest = channels.filter(c => c.id !== id);
+      channels = v ? [...rest, { ...(channels.find(c => c.id === id) || {}), id, name: String(v.name || id), avatar: String(v.avatar || ""),
+        tags: Array.isArray(v.tags) ? v.tags.map(String) : [], kids: !!v.kids, added: Number(v.added) || 0 }] : rest;
+      changed = true;
+    } else if (kind === "link" && isVid(id)) {
+      const rest = linked.filter(x => x.id !== id);
+      linked = v ? [...rest, { id, title: String(v.title || "YouTube video"), author: String(v.author || ""), cid: String(v.cid || ""), at: Number(v.at) || 0, published: null }] : rest;
+      changed = true;
+    } else if (k === "set:speed" && v !== null) { speed = clampSpeed(v); changed = true; }
+    else if (k === "set:skipOn" && v !== null) { skipOn = !!v; changed = true; }
+  }
+  channels = [...channels].sort((a, b) => (a.added || 0) - (b.added || 0));
+  linked = [...linked].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+  return { state: { channels, linked, speed, skipOn }, changed };
+}

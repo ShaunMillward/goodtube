@@ -67,7 +67,11 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 #lock{position:fixed;inset:0;background:var(--bg);z-index:30;display:none;align-items:center;justify-content:center;padding:24px}
 #lock.on{display:flex}
 #lock .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
-#unlock{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:10px 16px}
+#lock .go{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:10px 16px}
+#lock .tabs{display:flex;gap:8px;flex-wrap:wrap}
+#lock .auth{display:flex;flex-direction:column;gap:12px}
+#lock [hidden]{display:none}
+#lockCancel{color:var(--acc);font-weight:600}
 .tip{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:16px;font-size:14px;color:var(--mute)}
 .tip button{color:var(--acc);font-weight:600;white-space:nowrap}
 #help{position:fixed;inset:0;background:var(--bg);z-index:15;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 40px}
@@ -162,7 +166,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div id="msg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <div id="chans"></div>
   <div id="kids"></div>
-  <button id="signout" style="color:#b42318;margin-top:24px">Sign out (forget passcode)</button>
+  <div id="acct"></div>
 </div></div>
 
 <div id="help"><div class="in">
@@ -191,8 +195,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Ad Skip: On/Off</b> <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">(Using SponsorBlock)</a>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
-    <li><b>Open in Safari</b> (iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. Where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. Switch back to GoodTube with the app switcher.</li>
-    <li><b>Sync</b>: progress and watched marks are kept on your GoodTube server against your passcode, so your phone, tablet and Safari stay in step. Channels, tags and settings still stay on each device.</li>
+    <li><b>Open in Safari</b> (iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
+    <li><b>Accounts and sync</b>: sign in with a username and password (Channels, then Account) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using. Kids mode and its PIN are always per device.</li>
     <li><b>PiP</b> (Picture in Picture): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
@@ -243,11 +247,29 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 <div id="lock"><div class="in">
   <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>
   <div class="tag">Watch on purpose.</div>
-  <div style="color:var(--mute)">Enter the passcode to continue.</div>
-  <input id="pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off">
-  <button id="unlock">Unlock</button>
-  <div id="lockmsg" class="err" style="padding:0"></div>
-  <div style="color:var(--mute);font-size:14px">Don't have a passcode? Ask whoever shared GoodTube with you.</div>
+  <div class="tabs" role="tablist"><button id="tab_pass" class="chip" role="tab">Passcode</button><button id="tab_login" class="chip" role="tab">Sign in</button><button id="tab_signup" class="chip" role="tab">Create account</button></div>
+  <form id="f_pass" class="auth">
+    <div class="note">Enter the passcode to continue. Progress stays on this device.</div>
+    <input id="pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off" autocomplete="off">
+    <button class="go" type="submit">Unlock</button>
+    <div class="note">Don't have a passcode? Ask whoever shared GoodTube with you.</div>
+  </form>
+  <form id="f_login" class="auth" hidden>
+    <div class="note">Sign in to sync your channels, progress and settings.</div>
+    <input id="li_user" type="text" placeholder="Username" autocapitalize="off" autocorrect="off" autocomplete="username">
+    <input id="li_pw" type="password" placeholder="Password" autocomplete="current-password">
+    <button class="go" type="submit">Sign in</button>
+  </form>
+  <form id="f_signup" class="auth" hidden>
+    <div class="note">An account syncs your channels, tags, progress and speed across your devices. You need a passcode to create one.</div>
+    <div id="su_passRow"><input id="su_pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off" autocomplete="off"></div>
+    <input id="su_user" type="text" placeholder="Choose a username" autocapitalize="off" autocorrect="off" autocomplete="username" maxlength="32">
+    <input id="su_pw" type="password" placeholder="Password (12+ characters)" autocomplete="new-password">
+    <input id="su_pw2" type="password" placeholder="Password again" autocomplete="new-password">
+    <button class="go" type="submit">Create account</button>
+  </form>
+  <div id="lockmsg" class="err" style="padding:0" role="status"></div>
+  <button id="lockCancel" type="button" hidden>Not now</button>
 </div></div>
 
 <script type="module" src="app.js"></script>

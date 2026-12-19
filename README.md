@@ -12,11 +12,11 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 - **Tags and filtering.** Label channels (Science, Cooking...) and filter the feed with one tap.
 - **Channel pages.** Tap a channel's logo or name to see just its videos.
 - **Resume and watched state.** Remembers where you stopped. A video only counts as watched when you've actually finished it.
-- **Progress sync.** Positions and watched marks are kept by your Worker (in a small Cloudflare D1 database), so your phone, tablet and the iPhone Safari player stay in step.
+- **Accounts and sync.** Sign in with a username and password and your channels, tags, played links, progress, watched marks and playback settings follow you between phone, tablet and the iPhone Safari player. Stored by your own Worker in a small Cloudflare D1 database.
 - **Playback tools.** Default speed (1.25x), skipping of sponsor reads and subscribe reminders using [SponsorBlock](https://sponsor.ajay.app) data (see [SponsorBlock licence](#sponsorblock-licence)) with a 3 second safety margin and a tap-to-undo pill, captions off by default.
 - **Play a link.** Paste any YouTube link to watch it with the same tools. On Android you can also share links to the installed app.
 - **Kids mode.** A parent-PIN lock that limits the app to channels a parent has approved.
-- **Passcode gate.** Everything useful sits behind a passcode checked by the Worker, so you can share the app with friends and revoke people individually.
+- **Passcode gate.** Everything useful sits behind a passcode or an account. A passcode on its own gives the full app on one device (no sync); it's also the invite needed to create an account. You can revoke passcodes individually.
 - **Phone-friendly.** Landscape full-screen mode with fading controls, Android back-button handling, light and dark themes, install prompts.
 - **Picture in Picture on iPhone.** iOS only allows PiP in Safari, not in Home Screen apps. GoodTube includes an "Open in Safari" hand-off page for that.
 
@@ -24,7 +24,7 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 
 - It plays videos through **YouTube's own embedded player**, so YouTube's ads and sponsorship banners still appear. GoodTube cannot remove them.
 - No offline viewing, and audio stops when the screen locks. (Both would need self-hosted video files, which is outside this project.)
-- Your channels, tags and settings live **in the browser on each device**. Only progress and watched marks sync (see [Progress sync](#progress-sync)).
+- With a passcode only, everything lives **in the browser on that device**. Syncing needs an account (see [Accounts and sync](#accounts-and-sync)).
 - Kids mode is a guardrail, not a security system. See [Kids mode](#kids-mode).
 
 ## Licence
@@ -36,8 +36,8 @@ GoodTube is released under the [PolyForm Noncommercial License 1.0.0](LICENSE). 
 ```
 Phone (PWA)  <-->  One Cloudflare Worker  -->  YouTube feeds, channel pages, oEmbed
                     |- serves the static site (index.html, watch.html, ...)
-                    |- serves the API under /api/* (checks your passcode)
-                    |- keeps progress in a D1 database (keyed by a hash of your passcode)
+                    |- serves the API under /api/* (checks your passcode or account session)
+                    |- keeps accounts and synced data in a D1 database
 
 Phone  --> YouTube embedded player (video)
 Phone  --> SponsorBlock API (segment lookup, sends only a short hash prefix)
@@ -59,20 +59,26 @@ The Worker exists because browsers are not allowed to read YouTube's feeds direc
 | `migrations/` | The database table, for reference (the Worker creates it itself on first use) |
 | `test/`, `eslint.config.js`, `package.json` | Tests and linting, run by GitHub Actions on every push |
 
-API routes (all under `/api`, all need the `X-Passcode` header except `config` and `progress`):
+API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or an account session cookie; "account" means a session cookie only:
 
-| Route | Returns |
-| --- | --- |
-| `/api/config` | `{liveHost, watchUrl, sync}` (public, not sensitive) |
-| `/api/check` | `ok` if the passcode is valid |
-| `/api/feed?id=UC...` | A channel's feed (XML) |
-| `/api/resolve?handle=@name` | `{id, name, avatar}` for a channel handle |
-| `/api/channel?id=UC...` | `{id, name, avatar}` for a channel ID |
-| `/api/video?id=VIDEOID` | `{id, title, author}` for a video |
-| `GET /api/sync?since=MS` | Progress changed since that time: `{now, more, items: [{v, t, d, seen, u}]}` |
-| `POST /api/sync` | Saves up to 200 items `{v, t, d, seen}` |
-| `POST /api/handoff` | `{token, exp}`: a 12-hour token for one video, for the Safari player |
-| `GET/POST /api/progress` | Reads or saves progress for the token's video. Needs `Authorization: Bearer <token>`, not the passcode |
+| Route | Who | Returns |
+| --- | --- | --- |
+| `/api/config` | public | `{liveHost, watchUrl, sync, accounts}` (not sensitive) |
+| `/api/check` | any | `ok` if the passcode or session is valid |
+| `/api/feed?id=UC...` | any | A channel's feed (XML) |
+| `/api/resolve?handle=@name` | any | `{id, name, avatar}` for a channel handle |
+| `/api/channel?id=UC...` | any | `{id, name, avatar}` for a channel ID |
+| `/api/video?id=VIDEOID` | any | `{id, title, author}` for a video |
+| `POST /api/signup` | public, with a passcode | `{passcode, username, password}`: creates an account and signs in |
+| `POST /api/login` | public | `{username, password}`: signs in (sets the session cookie) |
+| `POST /api/logout` | account | Ends this session, or every session with `{all: true}` |
+| `GET /api/me` | account | `{username}` |
+| `POST /api/password` | account | `{current, password}`: changes the password and signs out other devices |
+| `POST /api/account/delete` | account | `{password}`: deletes the account and everything synced to it |
+| `GET /api/sync?since=MS` | account | Changes since then: `{now, more, items: [{v, t, d, seen, u}], kv: [{k, v, u}]}` |
+| `POST /api/sync` | account | Saves up to 200 progress items `{v, t, d, seen}` and 200 `kv` entries `{k, v}` (channels, links, settings) |
+| `POST /api/handoff` | account | `{token, exp}`: a 12-hour token for one video, for the Safari player |
+| `GET/POST /api/progress` | hand-off token | Reads or saves progress for the token's video (`Authorization: Bearer <token>`) |
 
 ## Set it up from scratch
 
@@ -100,6 +106,7 @@ Deploy again so it applies. Never commit passcodes to the repo.
 Optional plain variables (they survive redeploys because `wrangler.jsonc` sets `keep_vars`):
 
 - `LIVE_HOST`: the hostname of your real site, e.g. `goodtube.example.com`. Any other address (preview builds, `workers.dev`) then shows a **BETA** tag and amber icon, so test copies can't be mistaken for the real one.
+- `PBKDF2_ITERATIONS`: how hard passwords are to crack if the database ever leaked. The default (20,000) fits the free plan's 10 ms CPU limit per request. On Workers Paid, set it to `100000`, the most Workers allows. Existing passwords are upgraded the next time each person signs in.
 - `WATCH_URL`: normally leave this unset. The iPhone "Open in Safari" button opens `/watch.html` on your own site in Safari. Only set it if you host `watch.html` somewhere else.
 
 ### 4. Open it and add channels
@@ -119,24 +126,45 @@ If your domain's DNS is on Cloudflare: Worker **Settings > Domains & Routes > Ad
 
 The in-app Help page (the **?** button) repeats these instructions for your users.
 
-### 7. Progress sync and rate limits (set up automatically)
+### 7. Accounts, sync and rate limits (set up automatically)
 
 `wrangler.jsonc` asks Cloudflare for two things, and both are created on deploy without extra steps:
 
-- **A D1 database called `goodtube`** for progress sync. Wrangler creates it on the first deploy (Cloudflare's automatic provisioning, currently in open beta) and the Worker creates its table on first use. If provisioning doesn't work for you, run `npx wrangler d1 create goodtube` and paste the `database_id` it prints into the `d1_databases` entry. To turn sync off, delete the `d1_databases` block: the app then keeps progress on each device, as before.
-- **Two rate limits per IP address:** 10 passcode checks a minute on the login route and 150 API calls a minute overall. They're counted per Cloudflare location, so they're approximate. The `namespace_id` values (7101, 7102) only need to be unique in your Cloudflare account. If a deploy ever rejects the `ratelimits` block, delete it: the Worker carries on without rate limiting.
+- **A D1 database called `goodtube`** for accounts and sync. Wrangler creates it on the first deploy (Cloudflare's automatic provisioning, currently in open beta) and the Worker creates its tables on first use. If provisioning doesn't work for you, run `npx wrangler d1 create goodtube` and paste the `database_id` it prints into the `d1_databases` entry. To turn accounts and sync off, delete the `d1_databases` block: only passcodes then work, and everything stays on each device.
+- **Two rate limits per IP address:** 10 a minute on routes that check a passcode or password (`/check`, `/login`, `/signup`, password change, account deletion) and 150 API calls a minute overall. They're counted per Cloudflare location, so they're approximate. The `namespace_id` values (7101, 7102) only need to be unique in your Cloudflare account. If a deploy ever rejects the `ratelimits` block, delete it: the Worker carries on without rate limiting.
 
 On the free plan this stays well inside Cloudflare's daily allowances: the app sends progress at most every 30 seconds while a video plays, plus when you pause, close or leave it.
 
-## Progress sync
+## Accounts and sync
 
-Progress and watched marks are stored by your Worker against a hash of your passcode, so everyone who shares a passcode shares progress, and different passcodes never see each other's. When you return to the app, it fetches anything that changed elsewhere. If a video has changes on this device that haven't been sent yet, those win.
+There are two ways in:
 
-**iPhone "Open in Safari".** Safari and the Home Screen app don't share storage, so the app gives the Safari page a short-lived token when you hand off. The token only lets that page read and save progress for that one video, for 12 hours, and it's removed from the address bar as soon as the page opens. Your passcode never leaves the app. Changing `PASSCODES` cancels every outstanding token.
+| | Passcode | Account |
+| --- | --- | --- |
+| Feeds, playback, Ad Skip, kids mode | Yes | Yes |
+| Channels, tags, links, progress, speed | On this device only | Synced to every device you sign in on |
+| iPhone "Open in Safari" sends your place back | No (Safari keeps its own) | Yes |
+
+**Creating an account needs a passcode**, so passcodes work as invites. Someone already using a passcode can tap **Channels > Account > Create an account**. Whatever was on that device (channels, progress, settings) is added to the new account. Usernames are 3 to 32 letters, numbers, dots, dashes or underscores, and not case-sensitive. Passwords must be at least 12 characters.
+
+**How sync works.** The app sends changes a few seconds after you make them (progress at most every 30 seconds while a video plays, and when you pause, close or leave it). It fetches changes from your other devices whenever you return to it. If both devices changed the same thing, the change that hasn't reached the server yet wins; otherwise the latest one does. Signing in on a device that already has channels adds them to the account, with the account's copy winning on anything both have. Signing out removes the account's channels and progress from that device (they stay in the account). Kids mode and its PIN stay per device, but which channels are approved for kids syncs.
+
+**Sessions.** Signing in sets an httpOnly, Secure, SameSite=Strict cookie that page scripts can't read. It lasts 90 days from last use. **Channels > Account** has Change password (which signs out your other devices), Sign out, Sign out on every device, and Delete account (removes the account and everything synced to it).
+
+**iPhone "Open in Safari".** Safari and the Home Screen app don't share storage or cookies, so the app gives the Safari page a short-lived token when you hand off. The token only lets that page read and save progress for that one video, for 12 hours, and it's removed from the address bar as soon as the page opens. Your password and session never leave the app. Deleting the account or changing `PASSCODES` cancels outstanding tokens.
+
+**Managing accounts (admin).** There's no admin screen; use Wrangler from your copy of the repo:
+
+```
+npx wrangler d1 execute goodtube --remote --command "SELECT username, invited_by, datetime(created/1000,'unixepoch') FROM users"
+npx wrangler d1 execute goodtube --remote --command "DELETE FROM users WHERE username = 'someone'"
+```
+
+Deleting a user signs them out everywhere (their sessions stop working). To also remove their data: `DELETE FROM progress WHERE user = '<id>'` and the same for `kv` and `sessions`. `invited_by` is the first 8 characters of the SHA-256 of the passcode they signed up with, so you can see which passcode created which account. Revoking a passcode stops new sign-ups with it but doesn't close existing accounts.
 
 ## Sharing it with friends
 
-Give each friend their own passcode (add it to `PASSCODES`, comma-separated). Their channels and settings stay on their own device, and their progress syncs under their own passcode. To remove someone, delete their passcode and redeploy. Their synced progress stays in the database until you delete it; failed passcode attempts show up in the Worker's logs (**Observability**) as `auth_failed`.
+Give each friend their own passcode (add it to `PASSCODES`, comma-separated). They can use the app with it straight away, and create an account with it if they want sync. To remove someone, delete their passcode and redeploy, and delete their account if they made one (see [Accounts and sync](#accounts-and-sync)). Failed passcode and password attempts show up in the Worker's logs (**Observability**) as `auth_failed` and `login_failed`.
 
 ## Kids mode
 
@@ -177,6 +205,9 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 | Symptom | Likely cause |
 | --- | --- |
 | "Passcode not accepted" | Wrong passcode, or the `PASSCODES` secret has stray characters |
+| No "Sign in" or "Create account" tabs | Accounts need the D1 database. Check the Worker's **Settings > Bindings** shows `DB` |
+| "You've been signed out" | The session expired (90 days unused), the password was changed on another device, or someone used "Sign out on every device" |
+| Forgot password | There's no email reset. An admin can delete the account (see [Accounts and sync](#accounts-and-sync)) so it can be created again; its synced data is lost |
 | "Couldn't reach the server" | The `/api` routes aren't reaching the Worker (check `wrangler.jsonc` was deployed), or the phone is offline |
 | Site loads but you see a "Not found" page | The static files weren't published. Check the build log and `.assetsignore` |
 | Feed shows error 502/503 | YouTube is rate-limiting or refusing the Worker's requests. Wait 10-15 minutes. The app already limits how often it asks |
@@ -184,14 +215,14 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 | Update not showing | Tap the version line in the footer to clear caches and reload |
 | No "Open in Safari" button | It only shows in the iPhone/iPad Home Screen app |
 | "Open in Safari" opens a blank page | `watch.html` isn't on the branch Cloudflare publishes. You should now see a "Page not found" message instead of a white page |
-| Safari progress doesn't show in the app | Sync needs the D1 database (check **Settings > Bindings** shows `DB`). Progress is picked up when you switch back to the app; it's only sent after 15 seconds of watching |
-| "too many requests" | The rate limit was hit, usually from repeated wrong passcodes. Wait a minute |
+| Safari progress doesn't show in the app | Only works when signed in to an account (not with a passcode). Progress is picked up when you switch back to the app; it's only sent after 15 seconds of watching |
+| "too many requests" / "Too many tries" | The rate limit was hit, usually from repeated wrong passcodes or passwords. Wait a minute |
 | A video or avatar won't load after an update | The Content-Security-Policy in `_headers` may need a new YouTube address. Check the browser console for "Refused to load" |
 | No Picture in Picture on iPhone | iOS only allows it in Safari. Use **Open in Safari**, or open the site in Safari directly |
 
 ## Privacy
 
-There are no analytics and no accounts. Channels, tags and settings stay in your browser. Progress and watched marks (video IDs, positions and times) are stored in your own Cloudflare D1 database, against the first half of a SHA-256 hash of your passcode, never the passcode itself. Your Worker sees the channel IDs and video IDs the app asks for, and its logs record failed passcode attempts (not the passcode tried). SponsorBlock lookups send only a short hash prefix of the video ID. Videos are played by YouTube's embedded player, which is subject to YouTube's own terms and privacy policy.
+There are no analytics. With a passcode, channels, tags, settings and progress stay in your browser. With an account, your own Cloudflare D1 database stores your username, a salted PBKDF2 hash of your password (never the password), the hashes of your session cookies, and what you sync: channel IDs, names and tags, played links, video IDs with positions and watched marks, and your speed and Ad Skip settings. Deleting your account removes all of it. Your Worker sees the channel IDs and video IDs the app asks for, and its logs record failed passcode and password attempts (not what was tried). SponsorBlock lookups send only a short hash prefix of the video ID. Videos are played by YouTube's embedded player, which is subject to YouTube's own terms and privacy policy.
 
 ## Fragility, honestly
 

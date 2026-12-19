@@ -14,6 +14,11 @@ export function fakeD1() {
   return {
     raw: db,
     prepare: sql => new Stmt(db, sql),
-    batch: async stmts => { for (const s of stmts) await s.run(); return []; },
+    // Like D1, a batch runs in order and returns each statement's result
+    batch: async stmts => {
+      const out = [];
+      for (const s of stmts) out.push(/^\s*SELECT/i.test(s.sql) ? await s.all() : await s.run());
+      return out;
+    },
   };
 }

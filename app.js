@@ -1,29 +1,169 @@
-import { load, save, isVid, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune } from "./shared.js";
+import { load, save, isVid, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv } from "./shared.js";
 
-const VERSION = "2.3";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Progress sync";
+const VERSION = "2.4";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Accounts";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
 const $ = id => document.getElementById(id);
 
+// ---- Signing in ----
+// Two ways in: a passcode (sent with each request; progress stays on this device) or an account
+// (username + password; the Worker sets an httpOnly session cookie this code never sees; everything syncs).
 let pass = load("pass", "");
-const hdr = () => ({ headers: { "X-Passcode": pass } });
+let account = load("account", null);   // {username} while signed in to an account
+const authed = () => !!pass || !!account;
+const hdr = () => (pass ? { headers: { "X-Passcode": pass } } : {});
+const postJson = (path, body) => fetch(`${API}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 class AuthError extends Error {}
-function showLock(msg) { $("lockmsg").textContent = msg || ""; $("lock").classList.add("on"); }
 function forgetPass() { pass = ""; save("pass", ""); }
-$("unlock").onclick = async () => {
+
+let authTab = "pass";
+function showAuth(tab) {
+  const accounts = !!cfg.accounts;
+  authTab = tab;
+  if (!accounts) tab = "pass";
+  for (const t of ["pass", "login", "signup"]) {
+    $("f_" + t).hidden = t !== tab;
+    const b = $("tab_" + t); b.classList.toggle("on", t === tab); b.hidden = !accounts; b.setAttribute("aria-selected", t === tab);
+  }
+  $("su_passRow").hidden = !!pass;   // a passcode user creating an account doesn't retype the passcode
+  $("lockCancel").hidden = !authed();
+}
+function showLock(msg, tab) {
+  if (msg === undefined && $("lock").classList.contains("on")) return;   // already showing: keep its message
+  $("lockmsg").textContent = msg || "";
+  showAuth(tab || (load("lastUser", "") && cfg.accounts ? "login" : "pass"));
+  $("lock").classList.add("on");
+}
+for (const t of ["pass", "login", "signup"]) $("tab_" + t).onclick = () => { $("lockmsg").textContent = ""; showAuth(t); };
+$("lockCancel").onclick = () => $("lock").classList.remove("on");
+
+// A request came back 401: the passcode was revoked, or the account session expired or was signed out elsewhere.
+function authLost() {
+  $("refresh").textContent = "↻";
+  for (const id of ["panel", "linkp"]) $(id).classList.remove("on");
+  if (account) { account = null; save("account", null); syncOn = false; return showLock("You've been signed out. Please sign in again.", "login"); }
+  forgetPass(); showLock("Passcode not accepted.", "pass");
+}
+
+$("f_pass").onsubmit = async e => {
+  e.preventDefault();
   const v = $("pass").value.trim(); if (!v) return;
   $("lockmsg").textContent = "Checking…";
   try {
     const r = await fetch(`${API}/check`, { headers: { "X-Passcode": v } });
     if (r.status === 401) { $("lockmsg").textContent = "Passcode not accepted."; return; }
+    if (r.status === 429) { $("lockmsg").textContent = "Too many tries. Wait a minute."; return; }
     if (!r.ok) throw 0;
+    if (account) await signOutAccount({ quiet: true });
     pass = v; save("pass", pass); $("pass").value = ""; $("lockmsg").textContent = "";
-    $("lock").classList.remove("on"); refresh(); pullSync(); openPending();
+    $("lock").classList.remove("on"); refresh(); openPending();
   } catch { $("lockmsg").textContent = "Couldn't reach the server."; }
 };
-$("signout").onclick = () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); };
+const LOGIN_ERRORS = {
+  401: { login: "Username or password not recognised.", passcode: "Passcode not accepted." },
+  409: { taken: "That username is taken. Try another." },
+  400: { username: "Usernames are 3 to 32 letters, numbers, dots, dashes or underscores.", password: "Use a password of at least 12 characters." },
+};
+async function accountRequest(path, body) {
+  $("lockmsg").textContent = path === "/signup" ? "Creating your account…" : "Signing in…";
+  let r;
+  try { r = await postJson(path, body); } catch { $("lockmsg").textContent = "Couldn't reach the server."; return null; }
+  if (r.ok) return (await r.json()).username;
+  const err = (await r.json().catch(() => ({}))).error;
+  $("lockmsg").textContent = r.status === 429 ? "Too many tries. Wait a minute."
+    : r.status === 501 ? "Accounts aren't set up on this GoodTube server."
+    : (LOGIN_ERRORS[r.status] || {})[err] || "Something went wrong. Try again.";
+  return null;
+}
+$("f_login").onsubmit = async e => {
+  e.preventDefault();
+  const username = await accountRequest("/login", { username: $("li_user").value.trim(), password: $("li_pw").value });
+  if (username) { $("li_pw").value = ""; signedIn(username); }
+};
+$("f_signup").onsubmit = async e => {
+  e.preventDefault();
+  if ($("su_pw").value !== $("su_pw2").value) { $("lockmsg").textContent = "The two passwords don't match."; return; }
+  const passcode = pass || $("su_pass").value.trim();
+  const username = await accountRequest("/signup", { passcode, username: $("su_user").value.trim(), password: $("su_pw").value });
+  if (username) { for (const id of ["su_pw", "su_pw2", "su_pass"]) $(id).value = ""; signedIn(username); }
+};
+
+// After signing in, this device's channels and progress are merged into the account: the server's copy wins
+// where both have something, and anything only this device has is added. Signing in as someone else first
+// clears what the previous account left on this device.
+function signedIn(username) {
+  if (load("lastUser", "") && load("lastUser", "") !== username) clearSynced();
+  account = { username }; save("account", account); save("lastUser", username);
+  forgetPass();
+  lastSync = 0; save("lastSync", 0); kvSnap = {}; save("kvSnap", kvSnap);
+  syncOn = !!cfg.sync;
+  $("lockmsg").textContent = ""; $("lock").classList.remove("on");
+  toast(`Signed in as ${username}`);
+  if ($("panel").classList.contains("on")) { renderChannels(); renderAccount(); }
+  pullSync().then(() => refresh());
+  openPending();
+}
+// Removes everything that belongs to an account from this device (settings like speed are kept).
+function clearSynced() {
+  channels = []; linked = []; videos = []; seen = {}; progress = {}; chCache = {}; dirty = {}; kvDirty = {}; kvSnap = {}; lastSync = 0;
+  for (const [k, v] of Object.entries({ channels, linked, videos, seen, progress, chCache, dirty, kvDirty, kvSnap, lastSync })) save(k, v);
+}
+async function signOutAccount({ all = false, quiet = false } = {}) {
+  await pushSync({ now: true });   // send anything unsent before the session ends
+  try { await postJson("/logout", { all }); } catch { /* offline: the cookie still expires on its own */ }
+  account = null; save("account", null); syncOn = false;
+  clearSynced(); save("lastUser", "");
+  if (!quiet) { $("panel").classList.remove("on"); render(); showLock("Signed out. Your channels and progress are kept in your account.", "login"); }
+}
+
+// ---- Account panel (inside Channels, so kids mode's PIN guards it) ----
+function renderAccount() {
+  const box = $("acct"); box.textContent = "";
+  const msg = mkEl("div", "err"); msg.style.cssText = "padding:0 0 8px;text-align:left";
+  if (account) {
+    box.append(mkEl("h2", "", "Account"),
+      mkEl("p", "note", `Signed in as ${account.username}. Your channels, tags, links, progress and speed sync to every device you sign in on. Kids mode and its PIN stay on each device.`));
+    const pwRow = mkEl("div", "add"), cur = mkEl("input"), nw = mkEl("input");
+    cur.type = nw.type = "password"; cur.placeholder = "Current password"; nw.placeholder = "New password (12+ characters)";
+    cur.autocomplete = "current-password"; nw.autocomplete = "new-password";
+    pwRow.style.flexDirection = "column"; pwRow.hidden = true;
+    pwRow.append(cur, nw, mkEl("button", "", "Change password", async () => {
+      msg.textContent = "Saving…";
+      try {
+        const r = await postJson("/password", { current: cur.value, password: nw.value });
+        msg.textContent = r.ok ? "Password changed. Other devices have been signed out." : r.status === 401 ? "Current password not recognised."
+          : r.status === 400 ? "Use a password of at least 12 characters." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't change it. Try again.";
+        if (r.ok) { cur.value = nw.value = ""; pwRow.hidden = true; }
+      } catch { msg.textContent = "Couldn't reach the server."; }
+    }));
+    box.append(mkEl("button", "pill2", "Change password", () => { pwRow.hidden = !pwRow.hidden; }), pwRow,
+      mkEl("button", "pill2", "Sign out", () => signOutAccount()),
+      mkEl("button", "pill2", "Sign out on every device", () => signOutAccount({ all: true })));
+    const del = mkEl("button", "pill2", "Delete account");
+    del.style.color = "#b42318";
+    del.onclick = async () => {
+      const pw = prompt("This deletes your account and everything synced to it. Type your password to confirm.");
+      if (!pw) return;
+      try {
+        const r = await postJson("/account/delete", { password: pw });
+        if (!r.ok) { msg.textContent = r.status === 401 ? "Password not recognised." : "Couldn't delete it. Try again."; return; }
+        account = null; save("account", null); syncOn = false; clearSynced(); save("lastUser", "");
+        $("panel").classList.remove("on"); render(); showLock("Your account has been deleted.", "pass");
+      } catch { msg.textContent = "Couldn't reach the server."; }
+    };
+    box.append(del, msg);
+    return;
+  }
+  box.append(mkEl("h2", "", "Account"));
+  if (cfg.accounts) {
+    box.append(mkEl("p", "note", "You're using a passcode, so progress stays on this device. Create an account (or sign in) to sync your channels, progress and settings across devices."),
+      mkEl("button", "pill2", "Create an account", () => showLock("", "signup")),
+      mkEl("button", "pill2", "Sign in to an account", () => showLock("", "login")));
+  }
+  box.append(mkEl("button", "pill2", "Forget passcode", () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); }));
+}
 
 let lastOk = load("lastOk", 0), chCache = load("chCache", {});
 const stale = () => !videos.length || Date.now() - lastOk > 600000;
@@ -151,7 +291,7 @@ function parseFeed(xmlText, c) {
     .filter(v => isVid(v.id));
 }
 async function doRefresh(force) {
-  if (!pass) return showLock();
+  if (!authed()) return showLock();
   if (!visible().length) { pullSync(); return render(); }
   $("refresh").textContent = "…";
   try {
@@ -177,9 +317,7 @@ async function doRefresh(force) {
     });
     for (const id of Object.keys(chCache)) if (!channels.some(c => c.id === id)) delete chCache[id];   // forget removed channels
     save("chCache", chCache);
-    if (results.some(r => r.status === "rejected" && r.reason instanceof AuthError)) {
-      forgetPass(); $("refresh").textContent = "↻"; return showLock("Passcode not accepted.");
-    }
+    if (results.some(r => r.status === "rejected" && r.reason instanceof AuthError)) return authLost();
     const ok = results.filter(r => r.status === "fulfilled").flatMap(r => r.value);
     const failedRs = results.filter(r => r.status === "rejected").map(r => r.reason);
     const failedList = failedRs.map(e => e.message);
@@ -295,10 +433,10 @@ function closePlayer(skipSave) {
   render();
 }
 $("speed").value = String(speed);
-$("speed").onchange = () => { speed = clampSpeed($("speed").value); save("speed", speed); if (player && player.setPlaybackRate) player.setPlaybackRate(speed); };
+$("speed").onchange = () => { speed = clampSpeed($("speed").value); save("speed", speed); noteLocal(); if (player && player.setPlaybackRate) player.setPlaybackRate(speed); };
 const showSkip = () => { $("skipBtn").textContent = "Ad Skip: " + (skipOn ? "On" : "Off"); };
 showSkip();
-$("skipBtn").onclick = () => { skipOn = !skipOn; save("skipOn", skipOn); showSkip(); toast(skipOn ? "Sponsor skipping on" : "Sponsor skipping off"); };
+$("skipBtn").onclick = () => { skipOn = !skipOn; save("skipOn", skipOn); noteLocal(); showSkip(); toast(skipOn ? "Sponsor skipping on" : "Sponsor skipping off"); };
 $("toast").onclick = () => { if (skipper.undo()) $("toast").classList.remove("on"); };
 // Landscape: the on-screen buttons fade a few seconds after playback starts.
 // Tap the black space beside the video to bring them back.
@@ -336,9 +474,9 @@ const showSafari = () => { $("hoRow").style.display = isIOS() && isStandalone() 
 // It is fetched when the video opens, because iOS only lets the button leave the app straight from the tap.
 const handoffTokens = {};
 async function prefetchHandoff(id) {
-  if (!syncOn || !isIOS() || !isStandalone() || kid || handoffTokens[id]) return;
+  if (!syncOn || !account || !isIOS() || !isStandalone() || kid || handoffTokens[id]) return;
   try {
-    const r = await fetch(`${API}/handoff`, { method: "POST", headers: { "X-Passcode": pass, "Content-Type": "application/json" }, body: JSON.stringify({ v: id }) });
+    const r = await postJson("/handoff", { v: id });
     if (r.ok) handoffTokens[id] = (await r.json()).token;
   } catch { /* no token: Safari keeps its progress to itself, as before */ }
 }
@@ -372,51 +510,85 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("pagehide", () => { if (player) saveProgress(); pushSync({ now: true }); });
 
-// ---- Progress sync through the Worker (D1). Off when the Worker has no database. ----
+// ---- Account sync through the Worker (D1). Accounts only: passcode users keep everything on the device. ----
 let syncOn = false, awayForHandoff = false;
-let dirty = load("dirty", {});           // {videoId: n}  changed here, not yet sent
+let dirty = load("dirty", {});           // {videoId: n}  progress changed here, not yet sent
+let kvDirty = load("kvDirty", {});       // {"ch:UC…" | "link:id" | "set:x": n}  channels, links, settings not yet sent
+let kvSnap = load("kvSnap", {});         // the channels/links/settings the server last confirmed
 let lastSync = load("lastSync", 0);      // server time of the last pull
 let pushT = null, pulling = null;
+const kvNow = () => projectKv({ channels, linked, speed, skipOn });
+function schedulePush(ms) { if (syncOn && !pushT) pushT = setTimeout(() => pushSync({ now: true }), ms); }
 function markDirty(id) {
   dirty[id] = (dirty[id] || 0) + 1; save("dirty", dirty);
-  if (syncOn && !pushT) pushT = setTimeout(() => pushSync({ now: true }), 30000);   // at most one send per 30s while playing
+  schedulePush(30000);   // at most one send per 30s while playing
+}
+// Call after changing channels, links or settings: works out what differs from the server's copy
+function noteLocal() {
+  if (!account) return;
+  const changed = diffKv(kvNow(), kvSnap);
+  for (const k of changed) kvDirty[k] = (kvDirty[k] || 0) + 1;
+  if (changed.length) { save("kvDirty", kvDirty); schedulePush(3000); }
 }
 function pushSync({ now } = {}) {
-  if (!now || !syncOn || !pass) return;
+  if (!now || !syncOn || !account) return Promise.resolve();
   clearTimeout(pushT); pushT = null;
-  const ids = Object.keys(dirty).slice(0, 200);
-  if (!ids.length) return;
-  const sent = Object.fromEntries(ids.map(id => [id, dirty[id]]));
+  const ids = Object.keys(dirty).slice(0, 200), keys = Object.keys(kvDirty).slice(0, 200);
+  if (!ids.length && !keys.length) return Promise.resolve();
+  const sent = { ...dirty }, sentKv = { ...kvDirty }, cur = kvNow();
+  const kv = keys.map(k => ({ k, v: cur[k] ?? null }));
   // keepalive lets the request finish even if the app is being closed or sent to the background
-  fetch(`${API}/sync`, {
-    method: "POST", keepalive: true,
-    headers: { "X-Passcode": pass, "Content-Type": "application/json" },
-    body: JSON.stringify({ items: ids.map(id => itemFor(id, seen, progress)) }),
+  return fetch(`${API}/sync`, {
+    method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items: ids.map(id => itemFor(id, seen, progress)), kv }),
   }).then(r => {
     if (r.status === 501) { syncOn = false; return; }
+    if (r.status === 401) { if (account) authLost(); return; }
     if (!r.ok) return;
     for (const id of ids) if (dirty[id] === sent[id]) delete dirty[id];   // keep anything changed again meanwhile
-    save("dirty", dirty);
-    if (Object.keys(dirty).length) pushSync({ now: true });
+    for (const { k, v } of kv) {
+      if (v === null) delete kvSnap[k]; else kvSnap[k] = v;
+      if (kvDirty[k] === sentKv[k]) delete kvDirty[k];
+    }
+    save("dirty", dirty); save("kvDirty", kvDirty); save("kvSnap", kvSnap);
+    if (Object.keys(dirty).length || Object.keys(kvDirty).length) pushSync({ now: true });
   }).catch(() => { /* offline: stays dirty, sent next time */ });
 }
 function pullSync() {
-  if (!syncOn || !pass) return Promise.resolve();
+  if (!syncOn || !account) return Promise.resolve();
   if (!pulling) pulling = (async () => {
+    const first = lastSync === 0, remoteVids = new Set();
     try {
       for (let page = 0; page < 10; page++) {
         // overlap by 5s so a write that landed while the last pull ran isn't missed
-        const r = await fetch(`${API}/sync?since=${Math.max(0, lastSync - 5000)}`, hdr());
-        if (r.status === 501) { syncOn = false; return; }
+        const r = await fetch(`${API}/sync?since=${Math.max(0, lastSync - 5000)}`);
+        if (r.status === 501 || r.status === 403) { syncOn = false; return; }
+        if (r.status === 401) return authLost();
         if (!r.ok) return;
         const d = await r.json();
-        if (mergeRemote(d.items, seen, progress, dirty)) {
-          save("seen", seen); save("progress", progress);
+        for (const it of d.items || []) remoteVids.add(it.v);
+        let redraw = mergeRemote(d.items, seen, progress, dirty);
+        if (redraw) { save("seen", seen); save("progress", progress); }
+        const applied = applyKv({ channels, linked, speed, skipOn }, d.kv, kvDirty);
+        for (const { k, v } of d.kv || []) if (!kvDirty[k]) { if (v === null) delete kvSnap[k]; else kvSnap[k] = v; }
+        save("kvSnap", kvSnap);
+        if (applied.changed) {
+          ({ channels, linked, speed, skipOn } = applied.state);
+          save("channels", channels); save("linked", linked); save("speed", speed); save("skipOn", skipOn);
+          $("speed").value = String(speed); showSkip(); redraw = true;
+        }
+        if (redraw) {
           if (!$("player").classList.contains("on")) render();
           if ($("linkp").classList.contains("on")) renderLinks();
+          if ($("panel").classList.contains("on")) renderChannels();
         }
         lastSync = d.now; save("lastSync", lastSync);
-        if (!d.more) return;
+        if (!d.more) break;
+      }
+      if (first) {   // just signed in: send up anything only this device had
+        for (const id of [...Object.keys(seen), ...Object.keys(progress)]) if (!remoteVids.has(id)) dirty[id] = (dirty[id] || 0) + 1;
+        save("dirty", dirty);
+        noteLocal(); pushSync({ now: true });
       }
     } catch { /* offline: try again next time */ } finally { pulling = null; }
   })();
@@ -426,7 +598,7 @@ function pullSync() {
 // ---- Channels ----
 let backfilled = false;
 async function backfill() {
-  if (backfilled || !pass) return; backfilled = true;
+  if (backfilled || !authed()) return; backfilled = true;
   let changed = false, renamed = false;
   for (const c of channels) {
     if (c.avatar && c.name !== c.id) continue;
@@ -437,7 +609,7 @@ async function backfill() {
       if (d.name && c.name === c.id) { c.name = d.name; changed = renamed = true; }
     } catch { /* keep the old name and avatar */ }
   }
-  if (changed) { save("channels", channels); render(); if (renamed) { chCache = {}; save("chCache", chCache); refresh(); } }
+  if (changed) { save("channels", channels); noteLocal(); render(); if (renamed) { chCache = {}; save("chCache", chCache); refresh(); } }
 }
 
 const enc = new TextEncoder();
@@ -491,13 +663,13 @@ function renderChannels() {
     const tb = mk("button", editing === c.id ? "Done" : "Tags"); tb.style.color = "var(--acc)";
     tb.onclick = () => { editing = editing === c.id ? null : c.id; renderChannels(); };
     const rb = mk("button", "Remove");
-    rb.onclick = () => { channels = channels.filter(x => x.id !== c.id); save("channels", channels); renderChannels(); };
+    rb.onclick = () => { channels = channels.filter(x => x.id !== c.id); save("channels", channels); noteLocal(); renderChannels(); };
     act.append(tb, rb); row.append(info, act); wrap.append(row);
     if (editing === c.id) {
       const ed = mk("div", "", "ed"), chips = mk("div", "", "chips");
       for (const t of allTags()) {
         const on = (c.tags || []).includes(t), b = mk("button", t, "chip" + (on ? " on" : ""));
-        b.onclick = () => { c.tags = on ? c.tags.filter(x => x !== t) : [...(c.tags || []), t]; save("channels", channels); renderChannels(); };
+        b.onclick = () => { c.tags = on ? c.tags.filter(x => x !== t) : [...(c.tags || []), t]; save("channels", channels); noteLocal(); renderChannels(); };
         chips.append(b);
       }
       const add = mk("div", "", "add"), inp = mk("input"); inp.placeholder = "New tag, e.g. Science"; inp.maxLength = 24;
@@ -506,16 +678,16 @@ function renderChannels() {
         const t = inp.value.trim(); if (!t) return;
         const name = allTags().find(x => x.toLowerCase() === t.toLowerCase()) || t;
         if (!(c.tags || []).includes(name)) c.tags = [...(c.tags || []), name];
-        save("channels", channels); renderChannels();
+        save("channels", channels); noteLocal(); renderChannels();
       };
       const ap = mk("button", c.kids ? "✓ Approved for kids" : "Approve for kids", "chip" + (c.kids ? " on" : "")); ap.style.marginBottom = "10px";
-      ap.onclick = () => { c.kids = !c.kids; save("channels", channels); renderChannels(); };
+      ap.onclick = () => { c.kids = !c.kids; save("channels", channels); noteLocal(); renderChannels(); };
       add.append(inp, ab); ed.append(ap, chips, add); wrap.append(ed);
     }
     box.append(wrap);
   }
 }
-$("edit").onclick = async () => { if (kid && !(await askPin("Parent PIN"))) return; $("panel").classList.add("on"); renderChannels(); renderKids(); };
+$("edit").onclick = async () => { if (kid && !(await askPin("Parent PIN"))) return; $("panel").classList.add("on"); renderChannels(); renderKids(); renderAccount(); };
 $("done").onclick = () => {
   editing = null;
   $("panel").classList.remove("on");
@@ -530,13 +702,13 @@ $("addBtn").onclick = async () => {
     if (CHANNEL_RE.test(val)) ch = { id: val, name: val };
     else {
       const r = await fetch(`${API}/resolve?handle=${encodeURIComponent(val)}`, hdr());
-      if (r.status === 401) { forgetPass(); $("panel").classList.remove("on"); return showLock("Passcode not accepted."); }
+      if (r.status === 401) return authLost();
       if (!r.ok) throw 0;
       ch = await r.json();
       if (!CHANNEL_RE.test(ch.id || "")) throw 0;
     }
-    if (!channels.some(c => c.id === ch.id)) channels.push(ch);
-    save("channels", channels); $("handle").value = ""; $("msg").textContent = ""; renderChannels();
+    if (!channels.some(c => c.id === ch.id)) channels.push({ ...ch, added: Date.now() });
+    save("channels", channels); noteLocal(); $("handle").value = ""; $("msg").textContent = ""; renderChannels();
   } catch { $("msg").textContent = "Couldn't find that channel. Check the handle or paste its UC… ID."; }
 };
 // ---- Back button / back gesture closes the top-most screen instead of leaving the app ----
@@ -574,7 +746,7 @@ function renderLinks() {
     const status = seen[v.id] ? "Watched" : p ? Math.round(p.t / p.d * 100) + "% watched" : "";
     const t = mkEl("button", "lt"); t.append(mkEl("div", "", v.title), mkEl("div", "ls", [v.author, status].filter(Boolean).join(" • ")));
     t.onclick = () => { $("linkp").classList.remove("on"); play(v); };
-    row.append(t, mkEl("button", "rm", "Remove", () => { linked = linked.filter(x => x.id !== v.id); save("linked", linked); renderLinks(); }));
+    row.append(t, mkEl("button", "rm", "Remove", () => { linked = linked.filter(x => x.id !== v.id); save("linked", linked); noteLocal(); renderLinks(); }));
     box.append(row);
   }
 }
@@ -582,16 +754,16 @@ async function playLink(input) {
   const id = parseVid(input), msg = $("linkMsg");
   if (!id) { msg.textContent = "That doesn't look like a YouTube link."; return; }
   msg.textContent = "Looking up…";
-  let v = { id, title: "YouTube video", author: "", published: null };
+  let v = { id, title: "YouTube video", author: "", published: null, at: Date.now() };
   try {
     const r = await fetch(`${API}/video?id=${id}`, hdr());
-    if (r.status === 401) { forgetPass(); $("linkp").classList.remove("on"); return showLock("Passcode not accepted."); }
+    if (r.status === 401) return authLost();
     if (r.status === 404) { msg.textContent = "That video can't be played here. It may be private, removed, or not allowed to be embedded."; return; }
     if (r.ok) { const d = await r.json(); v.title = d.title || v.title; v.author = d.author || ""; }
   } catch { /* network trouble: play anyway with a placeholder title */ }
   const ch = v.author && channels.find(c => c.name.toLowerCase() === v.author.toLowerCase());
   if (ch) v.cid = ch.id;
-  linked = [v, ...linked.filter(x => x.id !== id)].slice(0, 30); save("linked", linked);
+  linked = [v, ...linked.filter(x => x.id !== id)].slice(0, 30); save("linked", linked); noteLocal();
   msg.textContent = ""; $("linkIn").value = ""; $("linkp").classList.remove("on");
   play(v);
 }
@@ -606,7 +778,7 @@ $("linkPaste").onclick = async () => {
 const qp = new URLSearchParams(location.search);
 let pendingV = qp.get("v") || qp.get("url") || qp.get("text") || qp.get("title");
 function openPending() {
-  if (!pendingV || !pass || kid) return;
+  if (!pendingV || !authed() || kid) return;
   const x = pendingV; pendingV = null; history.replaceState(null, "", location.pathname); playLink(x);
 }
 const probe = document.createElement("div");
@@ -621,7 +793,7 @@ $("helpDone").onclick = () => $("help").classList.remove("on");
 
 let cfg = load("cfg", {}), betaApplied = false;
 function applyConfig() {
-  syncOn = !!cfg.sync;
+  syncOn = !!cfg.sync && !!account;
   IS_BETA = !!cfg.liveHost && location.hostname !== cfg.liveHost;   // any address other than the live one counts as beta
   WATCH_URL = cfg.watchUrl || (location.origin + "/watch.html");   // the Safari link works even on the app's own address
   const verText = `GoodTube v${VERSION} · ${BUILD_NOTE}${IS_BETA ? " · BETA" : ""}`;
@@ -638,7 +810,7 @@ function applyConfig() {
   showSafari();
 }
 applyConfig();
-fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); } }).catch(() => {});
+fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
 // Tap the version to clear cached copies of the app and reload it fresh
 $("ver").onclick = async () => {
   try {
