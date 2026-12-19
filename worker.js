@@ -4,9 +4,8 @@
 //   PASSCODES   (Secret)  comma-separated passcodes, e.g.  alice-long-phrase,bob-long-phrase
 //   LIVE_HOST   (optional) hostname of your real site, e.g.  goodtube.example.com
 //               Any other address (previews, workers.dev) shows a BETA tag.
-//   WATCH_URL   (optional) full address of watch.html on a DIFFERENT address from the app, e.g.
-//               https://goodtube.your-subdomain.workers.dev/watch.html
-//               Powers the iPhone "Open in Safari" button. Leave unset to hide the button.
+//   WATCH_URL   (optional) full address of watch.html if you host it somewhere other than the app's own
+//               address. Normally leave it unset: the iPhone "Open in Safari" button uses /watch.html.
 //
 // Routes (all under /api, all need the X-Passcode header except /api/config):
 //   /api/config            -> {"liveHost","watchUrl"}   (public, not sensitive)
