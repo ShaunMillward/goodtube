@@ -8,6 +8,8 @@
     "directory": "./",
     "binding": "ASSETS",
     // Only /api/* runs the Worker's code; every other path is served straight from the static files
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*"],
+    // Show 404.html (not a blank page) when a file is missing
+    "not_found_handling": "404-page"
   }
 }
