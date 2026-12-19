@@ -79,6 +79,7 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 #help p,#help li{color:var(--mute);margin:6px 0}
 #help ul,#help ol{padding-left:20px;margin:0}
 #help b{color:var(--ink)}
+#help a{color:var(--acc)}
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:15;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 40px}
 .sheet.on{display:block}
 .sheet .in{max-width:640px;margin:0 auto}
@@ -152,6 +153,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
       <select id="speed" class="pill" aria-label="Playback speed"><option value="1">Speed 1×</option><option value="1.25">Speed 1.25×</option><option value="1.5">Speed 1.5×</option><option value="1.75">Speed 1.75×</option><option value="2">Speed 2×</option></select>
       <button id="skipBtn" class="pill">Ad Skip: On</button>
       <button id="pipBtn" class="pill">PiP: Off</button>
+      <button id="safariBtn" class="pill">Open in Safari</button>
     </div>
   </div>
   <button id="toast"></button>
@@ -189,10 +191,11 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <h2>In the player</h2>
   <ul>
     <li><b>Speed</b> (under the video): changes playback speed. It's remembered and applies to every video. The default is 1.25x.</li>
-    <li><b>Ad Skip: On/Off</b>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
+    <li><b>Ad Skip: On/Off</b> <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">(Using SponsorBlock)</a>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
-    <li><b>PiP</b> (experimental): switches on YouTube's own full-screen button from the next video you open. Full screen then uses your phone's system player, which may offer Picture in Picture so the video can float while you use other apps. While it's on, the app's own buttons and the skip pill don't show in full screen, and Ad Skip may pause while GoodTube is in the background.</li>
+    <li><b>Open in Safari</b> (iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. Progress there is kept in Safari only, so it won't show in the app. Switch back to GoodTube with the app switcher.</li>
+    <li><b>PiP</b> (Picture in Picture): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
 
@@ -216,6 +219,10 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
     <li><b>Sign out</b> (at the bottom of Channels) makes the app forget the passcode on this device.</li>
   </ul>
+
+  <h2>Credits</h2>
+  <p>Uses SponsorBlock data licensed under CC BY-NC-SA 4.0 from <a href="https://sponsor.ajay.app/" target="_blank" rel="noopener">https://sponsor.ajay.app/</a>.</p>
+  <p>Videos play in YouTube's embedded player. GoodTube is an independent project, not affiliated with YouTube or SponsorBlock.</p>
 </div></div>
 
 <div id="linkp" class="sheet"><div class="in">
@@ -246,13 +253,10 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
-const VERSION = "1.9";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "beta-ready";
-const LIVE_HOST = "goodtube.millwardfamily.co.uk";
-const IS_BETA = location.hostname !== LIVE_HOST;   // any other address (preview, github.io, localhost) counts as beta
-const API_LIVE = "https://late-mountain-f304.shaun-millward.workers.dev";
-const API_BETA = API_LIVE;                         // point at a separate beta Worker if you're testing Worker changes
-const API = IS_BETA ? API_BETA : API_LIVE;
+const VERSION = "2.0";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "one Worker";
+const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
+let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
 const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -286,7 +290,7 @@ let progress = load("progress", {});   // {videoId: {t, d}}  partly watched
 let videos = load("videos", []);
 let speed = load("speed", 1.25);
 let segs = [], skipTimer = null, toastT = null, declined = new Set(), lastSkip = null, skipOn = load("skipOn", true);
-let pipMode = load("pip", false);
+let pipMode = load("pip", !(matchMedia("(display-mode: standalone)").matches || navigator.standalone));   // on by default in Safari, off in the home-screen app
 let ccDone = false, uiT = null, uiPlaying = false;
 let current = null, player = null, timer = null, ytReady = null;
 
@@ -504,7 +508,7 @@ async function play(v) {
     player = new YT.Player("yt", {
       host: "https://www.youtube-nocookie.com",
       width: "100%", height: "100%", videoId: v.id,
-      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: pipMode ? 1 : 0, cc_load_policy: 0 },
+      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: pipOn() ? 1 : 0, cc_load_policy: 0 },
       events: {
         onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); fitPlayer(); },
         onStateChange: e => {
@@ -518,7 +522,7 @@ async function play(v) {
     });
   } catch {
     // API blocked: plain embed, no progress tracking
-    slot.innerHTML = `<iframe allow="autoplay; picture-in-picture; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/${v.id}?playsinline=1&rel=0&autoplay=1&fs=${pipMode ? 1 : 0}&cc_load_policy=0&start=${start}"></iframe>`;
+    slot.innerHTML = `<iframe allow="autoplay; picture-in-picture; fullscreen" allowfullscreen src="https://www.youtube-nocookie.com/embed/${v.id}?playsinline=1&rel=0&autoplay=1&fs=${pipOn() ? 1 : 0}&cc_load_policy=0&start=${start}"></iframe>`;
   }
 }
 
@@ -571,7 +575,20 @@ function fitPlayer() {
 const refit = () => { showUi(); fitPlayer(); setTimeout(fitPlayer, 300); };
 addEventListener("resize", refit); addEventListener("orientationchange", refit);
 // Experimental: bring back YouTube's own full-screen button, which opens the system player (with Picture in Picture)
-const showPip = () => { $("pipBtn").textContent = "PiP: " + (pipMode ? "On" : "Off"); };
+// iPhone/iPad home-screen app only: hand the video to a GoodTube player page in Safari, where Picture in Picture works
+const isIOS = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const showSafari = () => { $("safariBtn").style.display = isIOS() && isStandalone() && !kid && WATCH_URL ? "" : "none"; };
+$("safariBtn").onclick = () => {
+  if (!current) return;
+  saveProgress();
+  const t = player && player.getCurrentTime ? Math.floor(player.getCurrentTime()) : 0;
+  const url = WATCH_URL + "?" + new URLSearchParams({ v: current.id, t, s: speed, k: skipOn ? 1 : 0, n: current.title || "", a: current.author || "" });
+  window.open(url, "_blank");
+  closePlayer();
+};
+// iOS only offers Picture in Picture in Safari, not in the home-screen app, so the button only appears in Safari
+const pipOn = () => pipMode && !isStandalone();
+const showPip = () => { $("pipBtn").style.display = isStandalone() ? "none" : ""; $("pipBtn").textContent = "PiP: " + (pipMode ? "On" : "Off"); };
 showPip();
 $("pipBtn").onclick = () => { pipMode = !pipMode; save("pip", pipMode); showPip(); toast(pipMode ? "PiP on: applies from the next video" : "PiP off: applies from the next video", 3000); };
 $("close").onclick = () => closePlayer();
@@ -621,7 +638,7 @@ $("pinOk").onclick = async () => {
   pinFails = 0; $("pin").classList.remove("on"); pinRes(true);
 };
 $("pinCancel").onclick = () => { $("pin").classList.remove("on"); pinRes(false); };
-const applyKidUi = () => { $("edit").textContent = kid ? "Parent" : "Channels"; $("linkBtn").style.display = kid ? "none" : ""; };
+const applyKidUi = () => { $("edit").textContent = kid ? "Parent" : "Channels"; $("linkBtn").style.display = kid ? "none" : ""; showSafari(); };
 function renderKids() {
   const box = $("kids"); box.textContent = "";
   box.append(mkEl("h2", "", "Kids mode"), mkEl("p", "note", "Locks GoodTube to channels you approve. Tap Tags on a channel, then Approve for kids. Leaving kids mode or changing channels needs your PIN."));
@@ -793,16 +810,25 @@ $("helpBtn").onclick = () => {
 };
 $("helpDone").onclick = () => $("help").classList.remove("on");
 
-const verText = `GoodTube v${VERSION} · ${BUILD_NOTE}${IS_BETA ? " · BETA" : ""}`;
-if (IS_BETA) {
-  document.title = "GoodTube Beta";
-  const mt = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (mt) mt.content = "GoodTube Beta";
-  const ic = document.querySelector('link[rel="apple-touch-icon"]'); if (ic) ic.href = "icon-beta.png";
-  const tag = mkEl("span", "", "BETA"); tag.style.cssText = "background:#f59e0b;color:#000;font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:8px;letter-spacing:0";
-  document.querySelector("header .logo").append(tag);
+let cfg = load("cfg", {}), betaApplied = false;
+function applyConfig() {
+  IS_BETA = !!cfg.liveHost && location.hostname !== cfg.liveHost;   // any address other than the live one counts as beta
+  WATCH_URL = cfg.watchUrl || "";
+  const verText = `GoodTube v${VERSION} · ${BUILD_NOTE}${IS_BETA ? " · BETA" : ""}`;
+  $("ver").textContent = verText + " · tap to reload";
+  $("verHelp").textContent = "Version: " + verText;
+  if (IS_BETA && !betaApplied) {
+    betaApplied = true;
+    document.title = "GoodTube Beta";
+    const mt = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (mt) mt.content = "GoodTube Beta";
+    const ic = document.querySelector('link[rel="apple-touch-icon"]'); if (ic) ic.href = "icon-beta.png";
+    const tag = mkEl("span", "", "BETA"); tag.style.cssText = "background:#f59e0b;color:#000;font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:8px;letter-spacing:0";
+    document.querySelector("header .logo").append(tag);
+  }
+  showSafari();
 }
-$("ver").textContent = verText + " · tap to reload";
-$("verHelp").textContent = "Version: " + verText;
+applyConfig();
+fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); } }).catch(() => {});
 // Tap the version to clear cached copies of the app and reload it fresh
 $("ver").onclick = async () => {
   try {
