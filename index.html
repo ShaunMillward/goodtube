@@ -214,7 +214,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <h2>Good to know</h2>
   <p id="verHelp"></p>
   <p id="dbg" style="font-size:12px"></p>
-  <p id="hoRow" style="font-size:13px">Safari hand-off method (for testing): <select id="hoSel" style="font:inherit;font-size:13px"><option value="open">1. Open window (default)</option><option value="link">2. Link tap</option><option value="same">3. Same window</option><option value="scheme">4. Safari link</option></select></p>
+  <p id="hoRow" style="font-size:13px">Safari hand-off method (for testing): <select id="hoSel" style="font:inherit;font-size:13px"><option value="open">1. Open window</option><option value="link">2. Link tap</option><option value="same">3. Same window</option><option value="scheme">4. Safari link (default)</option></select></p>
   <ul>
     <li>Your channels, progress, settings and passcode are stored on <b>this device only</b>. They don't sync between your devices, and other people have their own lists.</li>
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
@@ -254,8 +254,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <script>
 // Paste your Worker URL here (no trailing slash).
-const VERSION = "2.1";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "hand-off options";
+const VERSION = "2.2";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Safari hand-off fix";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -578,7 +578,7 @@ addEventListener("resize", refit); addEventListener("orientationchange", refit);
 // Experimental: bring back YouTube's own full-screen button, which opens the system player (with Picture in Picture)
 // iPhone/iPad home-screen app only: hand the video to a GoodTube player page in Safari, where Picture in Picture works
 const isIOS = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-let handoff = load("handoff", "open");
+let handoff = load("handoff", "scheme");
 function launch(url) {   // different ways of asking iOS to leave the home-screen app; which one works is device-dependent
   if (handoff === "link") { const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); }
   else if (handoff === "same") location.href = url;
@@ -587,7 +587,7 @@ function launch(url) {   // different ways of asking iOS to leave the home-scree
 }
 $("hoSel").value = handoff;
 $("hoSel").onchange = () => { handoff = $("hoSel").value; save("handoff", handoff); };
-const showSafari = () => { $("hoRow").style.display = isIOS() && isStandalone() ? "" : "none"; $("safariBtn").style.display = isIOS() && isStandalone() && !kid && WATCH_URL ? "" : "none"; };
+const showSafari = () => { $("hoRow").style.display = isIOS() && isStandalone() ? "" : "none"; $("safariBtn").style.display = isIOS() && isStandalone() && !kid ? "" : "none"; };
 $("safariBtn").onclick = () => {
   if (!current) return;
   saveProgress();
@@ -823,7 +823,7 @@ $("helpDone").onclick = () => $("help").classList.remove("on");
 let cfg = load("cfg", {}), betaApplied = false;
 function applyConfig() {
   IS_BETA = !!cfg.liveHost && location.hostname !== cfg.liveHost;   // any address other than the live one counts as beta
-  WATCH_URL = cfg.watchUrl || "";
+  WATCH_URL = cfg.watchUrl || (location.origin + "/watch.html");   // the Safari link works even on the app's own address
   const verText = `GoodTube v${VERSION} · ${BUILD_NOTE}${IS_BETA ? " · BETA" : ""}`;
   $("ver").textContent = verText + " · tap to reload";
   $("verHelp").textContent = "Version: " + verText;
