@@ -89,7 +89,7 @@ Deploy again so it applies. Never commit passcodes to the repo.
 Optional plain variables (they survive redeploys because `wrangler.jsonc` sets `keep_vars`):
 
 - `LIVE_HOST`: the hostname of your real site, e.g. `goodtube.example.com`. Any other address (preview builds, `workers.dev`) then shows a **BETA** tag and amber icon, so test copies can't be mistaken for the real one.
-- `WATCH_URL`: the full address of `watch.html` on a **different address from the app**, e.g. `https://goodtube.your-subdomain.workers.dev/watch.html`. This powers the iPhone "Open in Safari" button. It must differ from the address the app runs on, otherwise iOS keeps the link inside the Home Screen app. Leave it unset to hide the button.
+- `WATCH_URL`: normally leave this unset. The iPhone "Open in Safari" button opens `/watch.html` on your own site in Safari. Only set it if you host `watch.html` somewhere else.
 
 ### 4. Open it and add channels
 
@@ -99,7 +99,7 @@ Optional plain variables (they survive redeploys because `wrangler.jsonc` sets `
 
 ### 5. Optional: use your own domain
 
-If your domain's DNS is on Cloudflare: Worker **Settings > Domains & Routes > Add > Custom domain**, e.g. `goodtube.example.com`. Then set `LIVE_HOST` to it, and set `WATCH_URL` to the `workers.dev` address of `watch.html` (a different address from your custom domain).
+If your domain's DNS is on Cloudflare: Worker **Settings > Domains & Routes > Add > Custom domain**, e.g. `goodtube.example.com`. Then set `LIVE_HOST` to it.
 
 ### 6. Install it on a phone
 
@@ -146,7 +146,8 @@ Then open the address it prints and use `test` as the passcode.
 | Feed shows error 502/503 | YouTube is rate-limiting or refusing the Worker's requests. Wait 10-15 minutes. The app already limits how often it asks |
 | A handle won't resolve | Paste the channel's `UC...` ID instead |
 | Update not showing | Tap the version line in the footer to clear caches and reload |
-| No "Open in Safari" button | It only shows in the iPhone/iPad Home Screen app, and only if `WATCH_URL` is set |
+| No "Open in Safari" button | It only shows in the iPhone/iPad Home Screen app |
+| "Open in Safari" opens a blank page | `watch.html` isn't on the branch Cloudflare publishes. You should now see a "Page not found" message instead of a white page |
 | No Picture in Picture on iPhone | iOS only allows it in Safari. Use **Open in Safari**, or open the site in Safari directly |
 
 ## Privacy
