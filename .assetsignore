@@ -2,7 +2,10 @@ wrangler.jsonc
 .assetsignore
 worker.js
 README.md
+LICENSE
 .git
-node_modules
-.wrangler
 .github
+.gitignore
+.dev.vars
+.wrangler
+node_modules
