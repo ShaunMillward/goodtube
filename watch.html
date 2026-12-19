@@ -47,99 +47,11 @@ select.pill{-webkit-appearance:none;appearance:none}
     <button id="skipBtn" class="pill">Ad Skip: On</button>
   </div>
   <div class="note">Ad Skip <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">(Using SponsorBlock)</a>. Uses SponsorBlock data licensed under CC BY-NC-SA 4.0 from <a href="https://sponsor.ajay.app/" target="_blank" rel="noopener">https://sponsor.ajay.app/</a>.</div>
+  <div class="note" id="syncNote" hidden>Your place here is sent back to GoodTube, so the app shows it when you switch back.</div>
   <div class="note">For Picture in Picture, tap the video, then its full-screen button, then the floating-window button. When you're done, switch back to GoodTube with the app switcher.</div>
 </main>
 <button id="toast"></button>
 
-<script>
-const $ = id => document.getElementById(id);
-const q = new URLSearchParams(location.search);
-const id = (q.get("v") || "").trim().slice(0, 11);
-const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-
-let speed = parseFloat(q.get("s")) || load("speed", 1.25);
-let skipOn = q.has("k") ? q.get("k") === "1" : load("skipOn", true);
-save("speed", speed); save("skipOn", skipOn);
-let player = null, segs = [], declined = new Set(), lastSkip = null, toastT = null, saveT = null, skipT = null, ccDone = false;
-
-$("title").textContent = q.get("n") || "YouTube video";
-$("by").textContent = q.get("a") || "";
-document.title = (q.get("n") || "Video") + " · GoodTube";
-$("speed").value = String(speed);
-const showSkip = () => { $("skipBtn").textContent = "Ad Skip: " + (skipOn ? "On" : "Off"); };
-showSkip();
-
-function toast(msg, ms = 2000) {
-  const t = $("toast"); t.textContent = msg; t.classList.add("on");
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms);
-}
-$("speed").onchange = () => { speed = parseFloat($("speed").value); save("speed", speed); if (player && player.setPlaybackRate) player.setPlaybackRate(speed); };
-$("skipBtn").onclick = () => { skipOn = !skipOn; save("skipOn", skipOn); showSkip(); toast(skipOn ? "Sponsor skipping on" : "Sponsor skipping off"); };
-$("toast").onclick = () => {
-  if (!lastSkip || !player) return;
-  declined.add(lastSkip.i); player.seekTo(lastSkip.t, true); lastSkip = null; $("toast").classList.remove("on");
-};
-
-// ---- SponsorBlock: skip sponsor reads, self-promo and subscribe reminders (3s margin each end) ----
-async function getSegs() {
-  try {
-    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id)))]
-      .map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 4);
-    const cats = encodeURIComponent('["sponsor","selfpromo","interaction"]');
-    const r = await fetch(`https://sponsor.ajay.app/api/skipSegments/${hash}?categories=${cats}`);
-    if (!r.ok) return;
-    const hit = (await r.json()).find(x => x.videoID === id);
-    if (hit) segs = hit.segments.map(s => s.segment);
-  } catch {}
-}
-function skipCheck() {
-  if (!skipOn || !player || !player.getCurrentTime || !segs.length) return;
-  const t = player.getCurrentTime(), M = 3;
-  for (let i = 0; i < segs.length; i++) {
-    const from = segs[i][0] + M, to = segs[i][1] - M;
-    if (to - from < 2 || declined.has(i)) continue;
-    if (t >= from && t < to - 0.5) { lastSkip = { t, i }; player.seekTo(to, true); toast(`Skipped ${Math.round(to - t)}s · tap to go back`, 6000); break; }
-  }
-}
-
-// ---- Progress, kept in this browser only ----
-function saveProgress() {
-  if (!player || !player.getCurrentTime) return;
-  const t = player.getCurrentTime(), d = player.getDuration();
-  if (!d || !isFinite(t)) return;
-  if (t / d >= 0.9 || d - t < 45) localStorage.removeItem("p:" + id);
-  else if (t >= 15) save("p:" + id, t);
-}
-addEventListener("pagehide", saveProgress);
-document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(); });
-
-// ---- Player (YouTube IFrame API, with YouTube's own full-screen button so Safari offers Picture in Picture) ----
-if (!/^[\w-]{11}$/.test(id)) {
-  $("slot").outerHTML = '<div class="err">That video link is missing or not valid.</div>';
-} else {
-  getSegs();
-  const start = Math.max(0, Math.floor(q.has("t") ? parseFloat(q.get("t")) || 0 : load("p:" + id, 0)) - 3);
-  window.onYouTubeIframeAPIReady = () => {
-    player = new YT.Player("yt", {
-      host: "https://www.youtube-nocookie.com", width: "100%", height: "100%", videoId: id,
-      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: 1, cc_load_policy: 0 },
-      events: {
-        onReady: e => { e.target.setPlaybackRate(speed); try { e.target.setOption("captions", "track", {}); } catch {} },
-        onStateChange: e => {
-          clearInterval(saveT); clearInterval(skipT);
-          if (e.data === 1) {
-            if (e.target.getPlaybackRate() !== speed) e.target.setPlaybackRate(speed);
-            if (!ccDone) { ccDone = true; setTimeout(() => { try { e.target.setOption("captions", "track", {}); } catch {} }, 400); }
-            saveT = setInterval(saveProgress, 5000); skipT = setInterval(skipCheck, 500);
-          } else if (e.data === 2) saveProgress();
-          if (e.data === 0) localStorage.removeItem("p:" + id);
-        },
-      },
-    });
-  };
-  const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.append(s);
-}
-</script>
+<script type="module" src="watch.js"></script>
 </body>
 </html>

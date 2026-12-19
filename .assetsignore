@@ -2,6 +2,7 @@ wrangler.jsonc
 .assetsignore
 worker.js
 README.md
+CHANGELOG.md
 LICENSE
 .git
 .github
@@ -9,3 +10,8 @@ LICENSE
 .dev.vars
 .wrangler
 node_modules
+package.json
+package-lock.json
+eslint.config.js
+test
+migrations

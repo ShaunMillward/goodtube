@@ -11,5 +11,19 @@
     "run_worker_first": ["/api/*"],
     // Show 404.html (not a blank page) when a file is missing
     "not_found_handling": "404-page"
-  }
+  },
+  // Progress sync between devices and the iPhone Safari player. With no database_id, Wrangler
+  // creates the database on the first deploy (automatic provisioning). To use an existing one,
+  // add "database_id": "<id from: npx wrangler d1 create goodtube>". Remove this block to turn sync off.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "goodtube" }
+  ],
+  // Per-IP rate limits, counted per Cloudflare location. namespace_id just has to be a number that
+  // is unique in your Cloudflare account; change them if another Worker already uses 7101/7102.
+  "ratelimits": [
+    { "name": "LOGIN_LIMIT", "namespace_id": "7101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "API_LIMIT", "namespace_id": "7102", "simple": { "limit": 150, "period": 60 } }
+  ],
+  // Keep the Worker's logs (3 days on the free plan) so failed logins and errors are visible
+  "observability": { "enabled": true }
 }

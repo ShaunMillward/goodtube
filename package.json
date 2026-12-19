@@ -1,0 +1,16 @@
+{
+  "name": "goodtube",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "lint": "eslint .",
+    "test": "node --test --disable-warning=ExperimentalWarning test/*.test.js",
+    "check": "npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0"
+  }
+}

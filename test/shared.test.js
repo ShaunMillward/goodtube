@@ -1,0 +1,92 @@
+import { describe, it } from "node:test";
+import { expect, eachCase } from "./expect.js";
+import { parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor } from "../shared.js";
+
+describe("parseVid", () => {
+  eachCase(it, [
+    ["dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+    ["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10", "dQw4w9WgXcQ"],
+    ["https://youtu.be/dQw4w9WgXcQ?si=abc", "dQw4w9WgXcQ"],
+    ["https://m.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+    ["https://music.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+    ["Look at this! https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+    ["youtube.com/live/dQw4w9WgXcQ", "dQw4w9WgXcQ"],
+  ], "finds the id in %s", (input, id) => expect(parseVid(input)).toBe(id));
+  eachCase(it, [
+    "https://evilyoutube.com/watch?v=dQw4w9WgXcQ",
+    "https://example.com/?v=dQw4w9WgXcQ",
+    "not a link",
+    "",
+    "https://www.youtube.com/watch?v=<script>",
+  ], "rejects %s", input => expect(parseVid(input)).toBeNull());
+});
+
+describe("clampSpeed", () => {
+  it("snaps to an offered speed", () => {
+    expect(clampSpeed("1.3")).toBe(1.25);
+    expect(clampSpeed(16)).toBe(2);
+    expect(clampSpeed(0.1)).toBe(1);
+    expect(clampSpeed("abc")).toBe(1.25);
+  });
+});
+
+describe("classify", () => {
+  it("treats the last 10% or last 45s as finished", () => {
+    expect(classify(540, 600)).toBe("seen");
+    expect(classify(560, 1200)).toBe("progress");
+    expect(classify(1160, 1200)).toBe("seen");
+  });
+  it("ignores a peek under 15s and bad numbers", () => {
+    expect(classify(10, 600)).toBeNull();
+    expect(classify(NaN, 600)).toBeNull();
+    expect(classify(10, 0)).toBeNull();
+  });
+});
+
+describe("findSkip", () => {
+  const segs = [[100, 160], [300, 303]];
+  it("skips inside a segment, keeping a 3s margin", () => {
+    expect(findSkip(segs, 104)).toEqual({ i: 0, to: 157 });
+    expect(findSkip(segs, 101)).toBeNull();
+  });
+  it("ignores segments too short after margins, and ones the user undid", () => {
+    expect(findSkip(segs, 301)).toBeNull();
+    expect(findSkip(segs, 104, new Set([0]))).toBeNull();
+  });
+});
+
+describe("mergeRemote", () => {
+  it("applies progress, watched and unwatched from other devices", () => {
+    const seen = { ccccccccccc: 1 }, progress = { bbbbbbbbbbb: { t: 10, d: 100 } };
+    const changed = mergeRemote([
+      { v: "aaaaaaaaaaa", t: 0, d: 0, seen: 1, u: 5 },
+      { v: "bbbbbbbbbbb", t: 50, d: 100, seen: 0, u: 6 },
+      { v: "ccccccccccc", t: 0, d: 0, seen: 0, u: 7 },
+    ], seen, progress);
+    expect(changed).toBe(true);
+    expect(seen).toEqual({ aaaaaaaaaaa: 5 });
+    expect(progress).toEqual({ bbbbbbbbbbb: { t: 50, d: 100, at: 6 } });
+  });
+  it("leaves videos with unsent local changes alone", () => {
+    const seen = {}, progress = { aaaaaaaaaaa: { t: 10, d: 100 } };
+    expect(mergeRemote([{ v: "aaaaaaaaaaa", seen: 1 }], seen, progress, { aaaaaaaaaaa: 1 })).toBe(false);
+    expect(seen).toEqual({});
+  });
+  it("reports no change when nothing differs", () => {
+    const seen = { aaaaaaaaaaa: 3 };
+    expect(mergeRemote([{ v: "aaaaaaaaaaa", seen: 1, u: 9 }], seen, {})).toBe(false);
+  });
+});
+
+describe("prune and itemFor", () => {
+  it("keeps the newest entries plus any pinned ids", () => {
+    expect(prune({ a: 1, b: 3, c: 2 }, 2)).toEqual({ b: 3, c: 2 });
+    expect(Object.keys(prune({ a: 1, b: 3, c: 2 }, 1, new Set(["a"]))).sort()).toEqual(["a", "b"]);
+    expect(prune({ a: { at: 5 }, b: { at: 1 } }, 1)).toEqual({ a: { at: 5 } });
+  });
+  it("describes local state as a sync item", () => {
+    expect(itemFor("x", { x: 1 }, {})).toEqual({ v: "x", t: 0, d: 0, seen: 1 });
+    expect(itemFor("x", {}, { x: { t: 5, d: 9 } })).toEqual({ v: "x", t: 5, d: 9, seen: 0 });
+    expect(itemFor("x", {}, {})).toEqual({ v: "x", t: 0, d: 0, seen: 0 });
+  });
+});
