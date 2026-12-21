@@ -2,6 +2,12 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.7] - 2026-12-21
+
+### Added
+- Mindful mode (Channels → Mindful watching, synced): when you open GoodTube after an hour away it asks how long you want to watch (15, 30, 45 or 60 minutes, or no limit). The feed then shows only videos that fit in the time left, at your playback speed and from where you left off, with each video's length on its thumbnail. A chip shows the time left; only time spent playing counts. When the time's up the video pauses and you can finish it or stop, then take 5 more minutes or start a new session.
+- `GET /api/lengths`: video lengths for mindful mode, looked up once from the YouTube Data API and stored.
+
 ## [2.6] - 2026-12-21
 
 ### Added

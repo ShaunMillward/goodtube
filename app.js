@@ -1,7 +1,7 @@
-import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv } from "./shared.js";
+import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft } from "./shared.js";
 
-const VERSION = "2.6";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Watching hours, history and requests";
+const VERSION = "2.7";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Mindful mode";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -210,6 +210,135 @@ async function renderPeople(box) {
   box.append(sec);
 }
 
+// ---- Mindful mode ----
+// When it's on, GoodTube asks how long you want to watch whenever you open it after an hour away, shows only
+// videos that fit in the time left (at your playback speed, from where you left off), counts only time spent
+// playing, and offers a calm stop when the time's up. The setting syncs; the session belongs to this device.
+const minsText = s => { const m = Math.max(1, Math.ceil(s / 60)); return `${m} minute${m === 1 ? "" : "s"}`; };
+const watchedText = s => { const m = Math.max(1, Math.round(s / 60)); return `${m} minute${m === 1 ? "" : "s"}`; };
+const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const mindOn = () => mindful && !!mind && !mindStale(mind);
+let mindLast = 0, mindWarned = false, mindSaveAt = 0;
+function saveMind() { save("mindSession", mind); showMindPill(); }
+function mindNote(bold, rest = "") { const n = mkEl("div", "mindnote"); if (bold) n.append(mkEl("b", "", bold)); n.append(document.createTextNode(rest)); return n; }
+
+/** The time-left chip at the start of the filter row. */
+function showMindPill() {
+  const pill = $("mindPill"), on = mindOn();
+  if (!!pill !== on) return renderFilters();
+  if (!on) return;
+  const left = mindLeft(mind);
+  pill.textContent = mind.budget === null ? "No limit" : mind.over ? "Time's up" : `${Math.ceil(left / 60)} min left`;
+  pill.classList.toggle("low", mind.budget !== null && (mind.over || left < 300));
+}
+
+/** The full-screen question: "How long do you want to watch?", or what to do with the current session. */
+function showMindSheet(kind) {
+  const sheet = $("mind"), btns = $("mindBtns"); btns.textContent = "";
+  const b = (text, fn, cls = "") => btns.append(mkEl("button", cls, text, fn));
+  if (kind === "session" && mindOn()) {
+    $("mindTitle").textContent = mind.budget === null ? "No time limit" : mind.over ? "Time's up" : `${minsText(mindLeft(mind))} left`;
+    $("mindText").textContent = `You've watched for ${watchedText(mind.used || 0)} this session.`;
+    if (mind.budget !== null) b("5 more minutes", () => { mindMore(300); closeMindSheet(); }, "main");
+    b("Start a new session", () => showMindSheet("ask"));
+    b("End this session", () => { mind = { budget: 0, used: mind.used || 0, at: Date.now(), over: true }; saveMind(); closeMindSheet(); render(); });
+    b("Back", closeMindSheet, "quiet");
+  } else {
+    $("mindTitle").textContent = "How long do you want to watch?";
+    $("mindText").textContent = "GoodTube will show only videos that fit, and let you know when the time's up.";
+    const grid = mkEl("div", "mgrid");
+    for (const m of [15, 30, 45, 60]) grid.append(mkEl("button", m === 30 ? "main" : "", `${m} minutes`, () => startMind(m * 60)));
+    btns.append(grid);
+    b("No limit this time", () => startMind(null));
+    b("Turn off mindful mode", () => { setMindful(false); closeMindSheet(); }, "quiet");
+  }
+  sheet.classList.add("on");
+}
+function closeMindSheet() { $("mind").classList.remove("on"); }
+function startMind(budget) {
+  mind = { budget, used: 0, at: Date.now(), over: false }; mindWarned = false;
+  saveMind(); closeMindSheet(); window.scrollTo(0, 0); render(); fetchLengths();
+}
+function mindMore(secs) {
+  mind.budget = Math.max(mind.budget || 0, mind.used || 0) + secs; mind.over = false; mind.at = Date.now(); mindWarned = false;
+  saveMind(); render();
+}
+/** Asks if mindful mode is on and there's no session from the last hour. Not over a playing video or the lock screen. */
+function maybeAskMind() {
+  if (!mindful || CHILD_DEVICE || !authed() || $("player").classList.contains("on") || $("lock").classList.contains("on")) return;
+  if (mindStale(mind)) showMindSheet("ask");
+  else { mind.at = Date.now(); saveMind(); }
+}
+function setMindful(on) {
+  mindful = on; save("mindful", on); noteLocal();
+  if (!on) { mind = null; save("mindSession", null); closeMindSheet(); } else mind = null;
+  showMindPill(); render(); renderMindSetting();
+}
+function mindOverBlock() {
+  const box = mkEl("div", "mindover");
+  box.append(mkEl("h2", "", "That's your time"),
+    mkEl("p", "note", `You watched for ${watchedText(mind.used || 0)}. Nice one.`),
+    mkEl("button", "pill2", "5 more minutes", () => mindMore(300)),
+    mkEl("button", "pill2", "Start a new session", () => showMindSheet("ask")));
+  return box;
+}
+function renderMindSetting() {
+  const box = $("mindset"); box.textContent = "";
+  const lab = mkEl("label", "kcheck"), cb = mkEl("input"); cb.type = "checkbox"; cb.checked = mindful;
+  cb.onchange = () => setMindful(cb.checked);
+  lab.append(cb, mkEl("span", "", "Ask how long I want to watch"));
+  box.append(mkEl("h2", "", "Mindful watching"), lab,
+    mkEl("p", "note", "When you open GoodTube after an hour away, it asks how long you want to watch, then shows only videos that fit in that time, at your playback speed. Only time spent playing counts. When the time's up you can finish the video or stop. Videos opened in Safari aren't counted."));
+}
+
+// Count playing time once a second
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(5, (now - mindLast) / 1000); mindLast = now;
+  if (!player || !uiPlaying || !mindOn() || dt <= 0) return;
+  mind.used = (mind.used || 0) + dt; mind.at = Date.now();
+  if (Date.now() - mindSaveAt > 5000) { mindSaveAt = Date.now(); saveMind(); } else showMindPill();
+  if (mind.budget === null) return;
+  const left = mindLeft(mind);
+  if (left <= 60 && !mindWarned) { mindWarned = true; toast("1 minute left", 3000); }
+  if (left <= 0 && $("mindUp").hidden) mindTimeUp();
+}, 1000);
+function mindTimeUp() {
+  try { player.pauseVideo(); } catch { /* player not ready */ }
+  saveMind();
+  let rest = 0;
+  try { rest = Math.max(0, (player.getDuration() - player.getCurrentTime()) / speed); } catch { /* unknown */ }
+  $("mindUpText").textContent = `You set ${minsText(mind.budget)}.` + (rest > 20 ? ` This video has ${minsText(rest)} to go.` : "");
+  $("mindFinish").hidden = rest <= 20;
+  $("mindFinish").textContent = `Finish this video (${minsText(rest)})`;
+  $("mindFinish").onclick = () => { mindMore(Math.ceil(rest) + 15); $("mindUp").hidden = true; try { player.playVideo(); } catch { /* ignore */ } };
+  $("mindStop").onclick = () => { mind.over = true; saveMind(); closePlayer(); };
+  $("mindUp").hidden = false;
+}
+
+/** Looks up lengths this device doesn't know yet, 50 at a time, then redraws. */
+let lengthsBusy = false;
+async function fetchLengths() {
+  if (!mindOn() || !cfg.kids || lengthsBusy) return;
+  const need = [...new Set(videos.map(v => v.id))].filter(id => !(id in lengths));
+  if (!need.length) return;
+  lengthsBusy = true;
+  try {
+    for (let i = 0; i < need.length && i < 200; i += 50) {
+      const ids = need.slice(i, i + 50);
+      const r = await fetch(`${API}/lengths?ids=${ids.join(",")}`, hdr());
+      if (!r.ok) break;
+      const got = (await r.json()).lengths || {};
+      for (const id of ids) lengths[id] = got[id] || 0;
+    }
+    // Keep only videos still in the feed (and a few hundred at most)
+    const keep = new Set(videos.map(v => v.id));
+    lengths = Object.fromEntries(Object.entries(lengths).filter(([id]) => keep.has(id)).slice(-500));
+    save("lengths", lengths);
+  } catch { /* offline: try again after the next refresh */ } finally { lengthsBusy = false; }
+  if (!$("player").classList.contains("on")) render();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) maybeAskMind(); });
+
 let lastOk = load("lastOk", 0), chCache = load("chCache", {});
 const stale = () => !videos.length || Date.now() - lastOk > 600000;
 let filter = load("filter", ""), chan = null, feedY = 0;
@@ -220,6 +349,9 @@ let progress = load("progress", {});   // {videoId: {t, d, at}}  partly watched
 let videos = load("videos", []).filter(v => v && isVid(v.id));
 let speed = clampSpeed(load("speed", 1.25));
 let skipTimer = null, toastT = null, skipOn = load("skipOn", true);
+let mindful = load("mindful", false);     // mindful mode: ask how long to watch, show only videos that fit (synced)
+let mind = load("mindSession", null);     // this device's session: {budget: seconds or null for no limit, used, at, over}
+let lengths = load("lengths", {});        // {videoId: seconds}; 0 = unknown (live, or YouTube couldn't say)
 let pipMode = load("pip", !(matchMedia("(display-mode: standalone)").matches || navigator.standalone));   // on by default in Safari, off in the home-screen app
 let ccDone = false, uiT = null, uiPlaying = false;
 let current = null, player = null, timer = null, ytReady = null;
@@ -256,9 +388,10 @@ function openChannel(id) { feedY = window.scrollY; chan = id; render(); window.s
 function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); }
 function renderFilters() {
   const box = $("filters"), kids = hasKidsChannels(), tags = filter === KIDS_FILTER ? [] : allTags(); box.textContent = "";
-  box.style.display = (tags.length || kids) && !chan ? "flex" : "none";
+  box.style.display = (tags.length || kids || mindOn()) && !chan ? "flex" : "none";
+  if (mindOn()) { const m = mkEl("button", "chip mindchip", "", () => showMindSheet("session")); m.id = "mindPill"; box.append(m); showMindPill(); }
   const pick = t => () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
-  for (const t of ["", ...tags]) box.append(mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All", pick(t)));
+  if (tags.length || kids) for (const t of ["", ...tags]) box.append(mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All", pick(t)));
   if (kids) {
     const kidIds = new Set(channels.filter(c => c.kidsOnly).map(c => c.id));
     const fresh = filter === KIDS_FILTER ? 0 : videos.filter(v => kidIds.has(v.cid) && new Date(v.published).getTime() > kidsSeen).length;
@@ -273,6 +406,7 @@ function card(v) {
   const img = document.createElement("img"); img.loading = "lazy"; img.alt = ""; img.src = `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg`; th.append(img);
   const p = progress[v.id];
   if (p && !seen[v.id]) { const bar = document.createElement("i"); bar.style.width = Math.min(100, p.t / p.d * 100) + "%"; th.append(bar); }
+  if (lengths[v.id]) th.append(mkEl("span", "len", clock(lengths[v.id])));
   open.append(th);
   const go = () => { if (c) openChannel(c.id); };
   const av = mkEl("button", "avb", "", go); av.setAttribute("aria-label", v.author); av.append(avatar(c, 36));
@@ -309,7 +443,20 @@ function render(error) {
     const head = mkEl("div", "chead"); head.append(back, avatar(cur, 56), info); el.append(head);
     shown = shown.filter(v => chOf(v) === cur);
   } else if (filter && filter !== KIDS_FILTER) shown = shown.filter(v => tagsFor(v).includes(filter));
-  if (!shown.length && (cur || filter)) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
+  if (mindOn() && mind.budget !== null) {
+    if (mind.over) { el.append(mindOverBlock()); window.scrollTo(0, 0); syncLayers(); return; }
+    const left = mindLeft(mind);
+    if (!cfg.kids) el.append(mindNote("", "This GoodTube can't look up video lengths, so it's showing everything. Your time still counts down."));
+    else {
+      const fit = shown.filter(v => { const n = playNeeds(lengths[v.id], progress[v.id], !!seen[v.id], speed); return n !== null && n <= left; });
+      const waiting = shown.some(v => !(v.id in lengths));
+      const hidden = shown.length - fit.length;
+      el.append(mindNote(`${fit.length} video${fit.length === 1 ? "" : "s"}`, ` fit in your ${minsText(left)}` +
+        (hidden ? ` · ${hidden} longer one${hidden === 1 ? "" : "s"} hidden` : "") + (waiting ? " · checking lengths…" : "")));
+      shown = fit;
+    }
+  }
+  if (!shown.length && (cur || filter) && !mindOn()) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
   for (const v of shown) el.append(card(v));
   window.scrollTo(0, y);
   syncLayers();
@@ -391,6 +538,7 @@ async function doRefresh(force) {
       ? `Couldn't load ${failedRs.length} of ${results.length} channels (${[...new Set(failedRs.filter(e => e.code !== "skipped").map(e => e.code))].join(", ")}${why0 ? "; YouTube replied " + why0 : ""}).${throttled ? " YouTube is limiting requests, so I stopped early." : ""} Showing saved videos. Wait 10 to 15 minutes before trying again.`
       : "Couldn't load: " + failedList.join(", ");
     if (!failedRs.length) { lastOk = Date.now(); save("lastOk", lastOk); }
+    fetchLengths();
     render(msg);
     backfill();
     pullSync();
@@ -444,7 +592,7 @@ async function play(v) {
       events: {
         onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); fitPlayer(); },
         onStateChange: e => {
-          uiPlaying = e.data === 1; showUi();
+          uiPlaying = e.data === 1; showUi(); mindLast = performance.now();
           if (e.data === 1) { if (e.target.getPlaybackRate() !== speed) e.target.setPlaybackRate(speed);
             if (!ccDone) { ccDone = true; setTimeout(() => noCaps(e.target), 300); setTimeout(() => noCaps(e.target), 1500); } clearInterval(timer); timer = setInterval(saveProgress, 5000); clearInterval(skipTimer); skipTimer = setInterval(skipper.check, 500); }
           else { clearInterval(timer); clearInterval(skipTimer); if (e.data === 2) saveProgress(); }
@@ -482,6 +630,9 @@ function saveProgress() {
 
 function closePlayer(skipSave) {
   if (!skipSave) saveProgress();
+  $("mindUp").hidden = true;
+  // Less than a minute left: the session is over rather than showing an empty list
+  if (mindOn() && mind.budget !== null && mindLeft(mind) < 60) { mind.over = true; saveMind(); }
   pushSync({ now: true });
   clearInterval(timer); clearInterval(skipTimer); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on");
   try { player && player.destroy(); } catch { /* player already gone */ }
@@ -577,7 +728,7 @@ let kvDirty = load("kvDirty", {});       // {"ch:UC…" | "link:id" | "set:x": n
 let kvSnap = load("kvSnap", {});         // the channels/links/settings the server last confirmed
 let lastSync = load("lastSync", 0);      // server time of the last pull
 let pushT = null, pulling = null;
-const kvNow = () => projectKv({ channels, linked, speed, skipOn });
+const kvNow = () => projectKv({ channels, linked, speed, skipOn, mindful });
 function schedulePush(ms) { if (syncOn && !pushT) pushT = setTimeout(() => pushSync({ now: true }), ms); }
 function markDirty(id) {
   dirty[id] = (dirty[id] || 0) + 1; save("dirty", dirty);
@@ -629,12 +780,15 @@ function pullSync() {
         for (const it of d.items || []) remoteVids.add(it.v);
         let redraw = mergeRemote(d.items, seen, progress, dirty);
         if (redraw) { save("seen", seen); save("progress", progress); }
-        const applied = applyKv({ channels, linked, speed, skipOn }, d.kv, kvDirty);
+        const applied = applyKv({ channels, linked, speed, skipOn, mindful }, d.kv, kvDirty);
         for (const { k, v } of d.kv || []) if (!kvDirty[k]) { if (v === null) delete kvSnap[k]; else kvSnap[k] = v; }
         save("kvSnap", kvSnap);
         if (applied.changed) {
-          ({ channels, linked, speed, skipOn } = applied.state);
-          save("channels", channels); save("linked", linked); save("speed", speed); save("skipOn", skipOn);
+          const wasMindful = mindful;
+          ({ channels, linked, speed, skipOn, mindful } = applied.state);
+          mindful = !!mindful;
+          save("channels", channels); save("linked", linked); save("speed", speed); save("skipOn", skipOn); save("mindful", mindful);
+          if (mindful !== wasMindful) { showMindPill(); if (mindful) maybeAskMind(); else closeMindSheet(); }
           $("speed").value = String(speed); showSkip(); redraw = true;
         }
         if (redraw) {
@@ -1005,12 +1159,12 @@ function renderChannels() {
     box.append(wrap);
   }
 }
-$("edit").onclick = () => { $("panel").classList.add("on"); renderChannels(); renderChildren(true); renderAccount(); };
+$("edit").onclick = () => { $("panel").classList.add("on"); renderChannels(); renderMindSetting(); renderChildren(true); renderAccount(); };
 $("done").onclick = () => {
   editing = null;
   $("panel").classList.remove("on");
   videos = videos.filter(v => channels.some(c => c.id === v.cid));
-  render(); refresh();
+  render(); refresh(); maybeAskMind();
 };
 $("addBtn").onclick = async () => {
   const val = $("handle").value.trim().replace(/\/+$/, ""); if (!val) return;
@@ -1128,7 +1282,7 @@ function applyConfig() {
   showSafari();
 }
 applyConfig();
-if (!CHILD_DEVICE) fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); checkAsks(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
+if (!CHILD_DEVICE) fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); checkAsks(); showMindPill(); maybeAskMind(); fetchLengths(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
 // Tap the version to clear cached copies of the app and reload it fresh
 $("ver").onclick = async () => {
   try {

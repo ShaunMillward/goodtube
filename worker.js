@@ -38,6 +38,7 @@
 //   GET  /api/sync?since=MS     acct     {"now","more","items":[{v,t,d,seen,u}],"kv":[{k,v,u}]}
 //   POST /api/sync              acct     {"items":[{v,t,d,seen}],"kv":[{k,v}]}
 //   POST /api/handoff           any      {"v"} -> {"token","exp"}   short-lived token watch.html needs to play
+//   GET  /api/lengths?ids=a,b   any      {"lengths":{id:seconds}} for up to 50 videos (mindful mode; needs YT_API_KEY)
 //   POST /api/progress          token    {"t","d","seen"}  (Authorization: Bearer <token>)
 //   GET  /api/admin/users       admin    who has an account (admins are the usernames in ADMINS; see src/admin.js)
 //   POST /api/admin/delete      admin    {"username","password"} removes someone's account
@@ -67,7 +68,7 @@
 import { BadRequest, CHANNEL_RE, DUMMY_HASH, DUMMY_SALT, HANDLE_RE, KV_UPSERT, MAX_PASSWORD, MAX_SYNC_ITEMS, MIN_PASSWORD, SEC_HEADERS, USERNAME_RE, VIDEO_RE, checkPasscode, cleanItem, cleanKv, ensureSchema, hashPassword, ip, iterations, json, limited, log, makeToken, randomHex, readBody, readToken, saveItems, sessionCookie, sessionUser, startSession, text, verifyPassword } from "./src/core.js";
 import { scrape, upstream } from "./src/youtube.js";
 import { handleAdmin } from "./src/admin.js";
-import { fetchChannelFeed, parseFeedEntries, storeFeed } from "./src/videos.js";
+import { fetchChannelFeed, lengthsFor, parseFeedEntries, storeFeed } from "./src/videos.js";
 import { handleParentKids, handleChild, deleteChildrenStatements } from "./src/kids.js";
 
 export default {
@@ -270,6 +271,14 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
     await env.DB.batch(await deleteAccountStatements(env.DB, account.id));
     log("account_deleted");
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+  }
+
+  if (route === "/lengths") {   // video lengths for mindful mode
+    if (!env.DB || !env.YT_API_KEY) return json({ error: "setup" }, 503);
+    const ids = (url.searchParams.get("ids") || "").split(",").filter(id => VIDEO_RE.test(id));
+    if (!ids.length || ids.length > 50) return json({ error: "ids" }, 400);
+    await ensureSchema(env.DB);
+    return json({ lengths: await lengthsFor(env, ids) });
   }
 
   if (route === "/handoff") {

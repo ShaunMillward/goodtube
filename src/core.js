@@ -12,7 +12,7 @@ export const SESSION_COOKIE = "__Host-gt_session";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
 export const MIN_PASSWORD = 12;
 export const MAX_PASSWORD = 256;
-export const KV_KEY_RE = /^(ch:UC[\w-]{22}|link:[\w-]{11}|set:(speed|skipOn))$/;
+export const KV_KEY_RE = /^(ch:UC[\w-]{22}|link:[\w-]{11}|set:(speed|skipOn|mindful))$/;
 export const MAX_KV_BYTES = 4096;
 export const enc = new TextEncoder();
 

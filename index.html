@@ -155,6 +155,27 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .prow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 .prow>div{flex:1;min-width:0}
 .kvh.kdel{color:var(--bad)}
+#filters .mindchip{border-color:var(--acc);color:var(--acc);font-weight:600}
+#filters .mindchip.low{border-color:var(--bad);color:var(--bad)}
+#mind{display:none;align-items:center;justify-content:center;z-index:16}
+#mind.on{display:flex}
+.mbox{max-width:420px;width:100%;margin:auto;text-align:center}
+.mbox h2{font-size:24px;margin:0 0 8px}
+#mindBtns{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+#mindBtns button{min-height:52px;border-radius:14px;font:inherit;font-size:17px;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#mindBtns button.main{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+#mindBtns button.quiet{background:none;border:0;color:var(--mute);font-weight:400;font-size:15px;min-height:44px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mindnote{display:block;margin:10px 16px 0;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--mute);font-size:14px}
+.mindnote b{color:var(--ink)}
+.mindover{text-align:center;padding:48px 24px}
+.mindover h2{font-size:24px;margin:0 0 8px}
+.mindover .pill2{display:inline-block;margin:8px 4px}
+.v .len{position:absolute;right:6px;bottom:8px;background:rgb(0 0 0/.8);color:#fff;font-size:12px;font-weight:600;padding:2px 5px;border-radius:4px}
+#mindUp{position:absolute;inset:0;z-index:4;background:#000;display:flex;align-items:center;justify-content:center;padding:24px;color:#fff}
+#mindUp[hidden]{display:none}
+#mindUp .mbox h2{color:#fff}#mindUp p{color:#c9ced6}
+#mindUp .pill{display:block;width:100%;margin:10px 0}
 .khours{display:flex;flex-direction:column;gap:8px}
 .khr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px 8px;color:var(--mute);font-size:14px}
 .khr>span:first-child{grid-column:1/-1}
@@ -196,13 +217,22 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     </div>
   </div>
   <button id="toast"></button>
+  <div id="mindUp" hidden><div class="mbox"><h2>That's your time</h2><p id="mindUpText"></p>
+    <button id="mindFinish" class="pill">Finish this video</button><button id="mindStop" class="pill">Stop here</button></div></div>
 </div>
+
+<div id="mind" class="sheet" role="dialog" aria-modal="true" aria-labelledby="mindTitle"><div class="mbox">
+  <h2 id="mindTitle">How long do you want to watch?</h2>
+  <p id="mindText" class="note"></p>
+  <div id="mindBtns"></div>
+</div></div>
 
 <div id="panel"><div class="in">
   <div class="bar" style="display:flex;justify-content:space-between;align-items:center"><h1>Channels</h1><button id="done">Done</button></div>
   <div class="add"><input id="handle" placeholder="@handle or channel ID (UC…)" autocapitalize="off" autocorrect="off"><button id="addBtn">Add</button></div>
   <div id="msg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <div id="chans"></div>
+  <div id="mindset"></div>
   <div id="kids"></div>
   <div id="acct"></div>
 </div></div>
@@ -244,6 +274,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li>A thin bar on a thumbnail means you're part-way through. The video resumes where you stopped.</li>
     <li>A faded video counts as watched: you finished it (about 90%) or marked it. Opening a video for a few seconds doesn't count.</li>
     <li><b>↻</b> (top right) fetches the latest straight away. The app also refreshes itself when you come back to it, at most every 10 minutes.</li>
+    <li><b>Mindful watching</b>: turn it on in Channels. When you open GoodTube after an hour away it asks how long you want to watch, then shows only videos that fit. Tap the time-left button to add 5 minutes, start again or end the session. When the time's up you can finish the video or stop.</li>
     <li><b>Tags</b>: in Channels, tap <b>Edit</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos. Tick <b>Children's channel</b> there to keep a channel out of your feed: its videos appear only under the <b>Children's</b> button, which says how many are new since you last looked.</li>
     <li><b>Play a link</b>: tap <b>Link</b>, paste any YouTube link (or tap Paste from clipboard) and it plays here with the same speed, ad skip and resume. Recent links are listed there. iPhones don't let web apps become the app that opens YouTube links, so copy the link first, then open GoodTube.</li>
     <li><b>Channel pages</b>: tap a channel's picture or name (on a video, or under the video while it plays) to see just that channel's videos. Tap ‹ to go back. It shows the latest videos YouTube lists for that channel, up to about 15.</li>

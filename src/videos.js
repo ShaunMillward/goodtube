@@ -102,6 +102,23 @@ export async function fetchVideoDetails(key, ids) {
  * Live streams and upcoming premieres aren't stored, so they're checked again later.
  * Returns Map vid -> details for what it fetched; an API failure returns what it had and is logged.
  */
+/**
+ * Lengths in seconds for up to 50 videos: from D1 where already known, otherwise looked up (1 quota unit)
+ * and stored. Live streams and videos YouTube can't describe are left out.
+ */
+export async function lengthsFor(env, ids, now = Date.now()) {
+  ids = [...new Set(ids)].slice(0, 50);
+  const out = {};
+  if (!ids.length) return out;
+  const marks = ids.map((_, i) => `?${i + 1}`).join(",");
+  const { results } = await env.DB.prepare(`SELECT vid, dur FROM video_meta WHERE vid IN (${marks})`).bind(...ids).all();
+  const known = new Set();
+  for (const r of results || []) { known.add(r.vid); if (r.dur > 0) out[r.vid] = r.dur; }
+  const missing = ids.filter(id => !known.has(id));
+  if (missing.length) for (const [vid, d] of await ensureDetails(env, missing, now)) if (!d.live && d.dur > 0) out[vid] = d.dur;
+  return out;
+}
+
 export async function ensureDetails(env, ids, now = Date.now()) {
   const got = new Map();
   if (!env.YT_API_KEY) return got;

@@ -396,3 +396,39 @@ describe("account admin", () => {
     expect((await del(admin, "alice")).status).toBe(400);
   });
 });
+
+describe("video lengths for mindful mode", () => {
+  const V1 = "aaaaaaaaaa1", V2 = "aaaaaaaaaa2";
+  const apiCalls = [];
+  function fakeApi() {
+    apiCalls.length = 0;
+    stubGlobal("fetch", async url => {
+      apiCalls.push(String(url));
+      const ids = new URL(String(url)).searchParams.get("id").split(",");
+      return new Response(JSON.stringify({ items: ids.filter(id => id !== V2).map(id => ({ id, contentDetails: { duration: "PT10M5S" }, snippet: { liveBroadcastContent: "none" }, status: {} })) }), { status: 200 });
+    });
+  }
+  it("looks lengths up once, stores them, and leaves out what YouTube can't describe", async () => {
+    env.YT_API_KEY = "k"; fakeApi();
+    const r = await call(`/api/lengths?ids=${V1},${V2},nope`, { pass: PASSCODE });
+    expect(r.status).toBe(200);
+    expect((await r.json()).lengths).toEqual({ [V1]: 605 });
+    expect(apiCalls.length).toBe(1);
+    expect(apiCalls[0].includes("nope")).toBe(false);
+    await call(`/api/lengths?ids=${V1}`, { pass: PASSCODE });
+    expect(apiCalls.length).toBe(1);   // the stored length was used
+  });
+  it("needs a passcode or account, the API key, and at most 50 ids", async () => {
+    expect((await call(`/api/lengths?ids=${V1}`)).status).toBe(401);
+    expect((await call(`/api/lengths?ids=${V1}`, { pass: PASSCODE })).status).toBe(503);
+    env.YT_API_KEY = "k";
+    expect((await call(`/api/lengths?ids=${Array(51).fill(V1).join(",")}`, { pass: PASSCODE })).status).toBe(400);
+    expect((await call("/api/lengths?ids=", { pass: PASSCODE })).status).toBe(400);
+  });
+  it("the mindful setting is accepted by sync", async () => {
+    const cookie = await signup();
+    await call("/api/sync", { cookie, method: "POST", body: { kv: [{ k: "set:mindful", v: true }, { k: "set:other", v: 1 }] } });
+    const d = await (await call("/api/sync", { cookie })).json();
+    expect(d.kv.map(x => x.k)).toEqual(["set:mindful"]);
+  });
+});

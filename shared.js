@@ -12,6 +12,21 @@ export const clampSpeed = (s, fallback = 1.25) => {
   return SPEEDS.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), SPEEDS[0]);
 };
 
+// ---- Mindful mode: a session of a chosen length, and only videos that fit in what's left of it ----
+
+/** Seconds of playing a video still needs at this speed (picking up where you left off), or null if its length isn't known. */
+export function playNeeds(len, prog, isSeen, speed = 1) {
+  if (!len) return null;
+  const from = !isSeen && prog && prog.t > 0 ? Math.min(prog.t, len) : 0;
+  return Math.max(0, len - from) / Math.max(0.25, speed);
+}
+
+/** A session is over for good after an hour away from the app; then GoodTube asks again. */
+export const MIND_IDLE_MS = 3600000;
+export const mindStale = (s, now = Date.now()) => !s || now - (s.at || 0) > MIND_IDLE_MS;
+/** Seconds left in a session, Infinity for "no limit". */
+export const mindLeft = s => (!s || s.budget === null ? Infinity : Math.max(0, s.budget - (s.used || 0)));
+
 /** Minutes after midnight -> "7am", "7:30pm", "midnight". */
 export function timeOfDay(m) {
   m = Math.round(Number(m) || 0);
@@ -144,12 +159,13 @@ export function prune(map, max, keep = new Set()) {
 // the last state the server confirmed (the "snapshot") tells us what changed here and needs sending.
 
 /** Local state -> {"ch:UC…": {...}, "link:<id>": {...}, "set:speed": 1.25, "set:skipOn": true}. */
-export function projectKv({ channels = [], linked = [], speed, skipOn }) {
+export function projectKv({ channels = [], linked = [], speed, skipOn, mindful }) {
   const out = {};
   for (const c of channels) out["ch:" + c.id] = { name: c.name || "", avatar: c.avatar || "", tags: c.tags || [], kids: !!c.kids, kidsOnly: !!c.kidsOnly, added: c.added || 0 };
   for (const v of linked) out["link:" + v.id] = { title: v.title || "", author: v.author || "", cid: v.cid || "", at: v.at || 0 };
   if (speed !== undefined) out["set:speed"] = speed;
   if (skipOn !== undefined) out["set:skipOn"] = !!skipOn;
+  if (mindful !== undefined) out["set:mindful"] = !!mindful;
   return out;
 }
 
@@ -164,7 +180,7 @@ export function diffKv(current, snap) {
  * Entries whose key has unsent local changes (in `dirty`) are skipped. Returns {state, changed}.
  */
 export function applyKv(state, entries, dirty = {}) {
-  let { channels = [], linked = [], speed, skipOn } = state;
+  let { channels = [], linked = [], speed, skipOn, mindful } = state;
   let changed = false;
   for (const { k, v } of entries || []) {
     if (typeof k !== "string" || dirty[k]) continue;
@@ -180,8 +196,9 @@ export function applyKv(state, entries, dirty = {}) {
       changed = true;
     } else if (k === "set:speed" && v !== null) { speed = clampSpeed(v); changed = true; }
     else if (k === "set:skipOn" && v !== null) { skipOn = !!v; changed = true; }
+    else if (k === "set:mindful" && v !== null) { mindful = !!v; changed = true; }
   }
   channels = [...channels].sort((a, b) => (a.added || 0) - (b.added || 0));
   linked = [...linked].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
-  return { state: { channels, linked, speed, skipOn }, changed };
+  return { state: { channels, linked, speed, skipOn, mindful }, changed };
 }

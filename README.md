@@ -9,6 +9,7 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 ## What it does
 
 - **Channel feed.** Newest long-form videos from your channels, newest first. Shorts are left out.
+- **Mindful mode.** Optional: GoodTube asks how long you want to watch, shows only videos that fit in that time (at your playback speed, from where you left off), counts only time spent playing, and offers a calm stop when the time's up. Turn it on under Channels → Mindful watching. Needs the YouTube Data API key (see [Children's profiles](#childrens-profiles)) for video lengths.
 - **Tags and filtering.** Label channels (Science, Cooking...) and filter the feed with one tap. Channels you only follow for your children can be kept out of your feed and checked under a **Children's** filter, which shows how many new videos have arrived since you last looked.
 - **Channel pages.** Tap a channel's logo or name to see just its videos.
 - **Resume and watched state.** Remembers where you stopped. A video only counts as watched when you've actually finished it.
@@ -78,6 +79,7 @@ API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or a
 | `POST /api/account/delete` | account | `{password}`: deletes the account and everything synced to it |
 | `GET /api/sync?since=MS` | account | Changes since then: `{now, more, items: [{v, t, d, seen, u}], kv: [{k, v, u}]}` |
 | `POST /api/sync` | account | Saves up to 200 progress items `{v, t, d, seen}` and 200 `kv` entries `{k, v}` (channels, links, settings) |
+| `GET /api/lengths?ids=a,b,…` | any | `{lengths: {id: seconds}}` for up to 50 videos, for mindful mode (needs `YT_API_KEY`; looked up once and stored) |
 | `POST /api/handoff` | any | `{token, exp}`: a 12-hour token for one video, for the Safari player (a passcode's token plays but doesn't save progress) |
 | `GET/POST /api/progress` | hand-off token | Reads or saves progress for the token's video (`Authorization: Bearer <token>`) |
 | `GET /api/admin/users` | admin | Everyone with an account: joined, last active, devices, children, which passcode they joined with (its number in `PASSCODES`, never the code). 404 for anyone not in `ADMINS` |

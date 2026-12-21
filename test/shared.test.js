@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect, eachCase } from "./expect.js";
-import { timeOfDay, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv } from "../shared.js";
+import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv } from "../shared.js";
 
 describe("parseVid", () => {
   eachCase(it, [
@@ -143,5 +143,30 @@ describe("children's channels in sync", () => {
     const { state } = applyKv({ channels: [] }, [{ k: "ch:" + c.id, v: kv["ch:" + c.id] }]);
     expect(state.channels[0].kidsOnly).toBe(true);
     expect(applyKv({ channels: [] }, [{ k: "ch:" + c.id, v: { name: "X" } }]).state.channels[0].kidsOnly).toBe(false);
+  });
+});
+
+describe("mindful mode helpers", () => {
+  it("playNeeds: the playing time a video still needs, from where you left off, at your speed", () => {
+    expect(playNeeds(600, null, false, 1)).toBe(600);
+    expect(playNeeds(600, { t: 200 }, false, 1)).toBe(400);
+    expect(playNeeds(600, { t: 200 }, true, 1)).toBe(600);      // watched before: starts again from the top
+    expect(playNeeds(600, null, false, 1.5)).toBe(400);
+    expect(playNeeds(600, { t: 900 }, false, 1)).toBe(0);
+    expect(playNeeds(0, null, false, 1)).toBeNull();            // unknown length
+    expect(playNeeds(undefined, null, false, 1)).toBeNull();
+  });
+  it("a session goes stale after an hour away, and counts down to zero (or never, with no limit)", () => {
+    const now = 10_000_000;
+    expect(mindStale(null, now)).toBe(true);
+    expect(mindStale({ at: now - 59 * 60000 }, now)).toBe(false);
+    expect(mindStale({ at: now - 61 * 60000 }, now)).toBe(true);
+    expect(mindLeft({ budget: 1800, used: 600 })).toBe(1200);
+    expect(mindLeft({ budget: 1800, used: 2000 })).toBe(0);
+    expect(mindLeft({ budget: null, used: 2000 })).toBe(Infinity);
+  });
+  it("the mindful setting syncs", () => {
+    expect(projectKv({ mindful: true })["set:mindful"]).toBe(true);
+    expect(applyKv({}, [{ k: "set:mindful", v: true }]).state.mindful).toBe(true);
   });
 });
