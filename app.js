@@ -195,7 +195,11 @@ let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; render(); });
 addEventListener("appinstalled", () => { save("tipDone", true); installEvt = null; render(); });
 const mkEl = (tag, cls, text, fn) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (fn) e.onclick = fn; return e; };
-const visible = () => channels;
+// Channels marked "children's channel" stay out of your feed; the Children's filter shows only them.
+const KIDS_FILTER = "\u0000children";
+const visible = () => channels.filter(c => !!c.kidsOnly === (filter === KIDS_FILTER));
+const hasKidsChannels = () => channels.some(c => c.kidsOnly);
+let kidsSeen = load("kidsSeen", 0);   // when you last looked at the Children's filter, for its "new" count
 // Channels are matched by id. Only links played before the channel was known fall back to the name.
 const chOf = v => (v.cid ? channels.find(c => c.id === v.cid) : channels.find(c => c.name === v.author));
 const allTags = () => [...new Set(visible().flatMap(c => c.tags || []))].sort((a, b) => a.localeCompare(b));
@@ -210,13 +214,17 @@ function avatar(c, size) {
 function openChannel(id) { feedY = window.scrollY; chan = id; render(); window.scrollTo(0, 0); }
 function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); }
 function renderFilters() {
-  const box = $("filters"), tags = allTags(); box.textContent = "";
-  box.style.display = tags.length && !chan ? "flex" : "none";
-  for (const t of ["", ...tags]) {
-    const b = mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All");
-    b.onclick = () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
+  const box = $("filters"), kids = hasKidsChannels(), tags = filter === KIDS_FILTER ? [] : allTags(); box.textContent = "";
+  box.style.display = (tags.length || kids) && !chan ? "flex" : "none";
+  const pick = t => () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
+  for (const t of ["", ...tags]) box.append(mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All", pick(t)));
+  if (kids) {
+    const kidIds = new Set(channels.filter(c => c.kidsOnly).map(c => c.id));
+    const fresh = filter === KIDS_FILTER ? 0 : videos.filter(v => kidIds.has(v.cid) && new Date(v.published).getTime() > kidsSeen).length;
+    const b = mkEl("button", "chip kidchip" + (filter === KIDS_FILTER ? " on" : ""), fresh ? `Children's · ${fresh} new` : "Children's", pick(KIDS_FILTER));
     box.append(b);
   }
+  if (filter === KIDS_FILTER) { kidsSeen = Date.now(); save("kidsSeen", kidsSeen); }
 }
 function card(v) {
   const c = chOf(v), d = mkEl("div", "v" + (seen[v.id] ? " seen" : ""));
@@ -235,7 +243,7 @@ function card(v) {
 
 function render(error) {
   const y = window.scrollY; // keep your place in the list
-  if (filter && !allTags().includes(filter)) { filter = ""; save("filter", ""); }
+  if (filter && !(filter === KIDS_FILTER ? hasKidsChannels() : allTags().includes(filter))) { filter = ""; save("filter", ""); }
   if (chan && !visible().some(c => c.id === chan)) chan = null;
   renderFilters();
   const el = $("list"); el.textContent = "";
@@ -259,7 +267,7 @@ function render(error) {
     const back = mkEl("button", "back", "‹", backToFeed); back.setAttribute("aria-label", "Back");
     const head = mkEl("div", "chead"); head.append(back, avatar(cur, 56), info); el.append(head);
     shown = shown.filter(v => chOf(v) === cur);
-  } else if (filter) shown = shown.filter(v => tagsFor(v).includes(filter));
+  } else if (filter && filter !== KIDS_FILTER) shown = shown.filter(v => tagsFor(v).includes(filter));
   if (!shown.length && (cur || filter)) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
   for (const v of shown) el.append(card(v));
   window.scrollTo(0, y);
@@ -293,15 +301,22 @@ function parseFeed(xmlText, c) {
     .map(e => ({ id: get(e, "yt:videoId"), title: get(e, "title"), published: get(e, "published"), author: c.name, cid: c.id }))
     .filter(v => isVid(v.id));
 }
+/** Newest first: up to 80 videos for your feed plus up to 40 from children's channels, so neither crowds out the other. */
+function capFeed(list) {
+  const kidIds = new Set(channels.filter(c => c.kidsOnly).map(c => c.id));
+  const sorted = list.sort((a, b) => new Date(b.published) - new Date(a.published));
+  const mine = sorted.filter(v => !kidIds.has(v.cid)).slice(0, 80), kids = sorted.filter(v => kidIds.has(v.cid)).slice(0, 40);
+  return mine.concat(kids).sort((a, b) => new Date(b.published) - new Date(a.published));
+}
 async function doRefresh(force) {
   if (!authed()) return showLock();
-  if (!visible().length) { pullSync(); return render(); }
+  if (!channels.length) { pullSync(); return render(); }
   $("refresh").textContent = "…";
   try {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     let throttled = false;
     const ttl = (force ? 3 : 15) * 60000;   // reuse a channel's feed fetched recently
-    const results = await pool(visible(), 4, async c => {
+    const results = await pool(channels, 4, async c => {   // every channel, children's too, so the Children's filter is ready
       const hit = chCache[c.id];
       if (hit && Date.now() - hit.at < ttl) return hit.items;
       if (throttled) throw Object.assign(new Error(`${c.name} (skipped)`), { code: "skipped" });
@@ -324,10 +339,10 @@ async function doRefresh(force) {
     const ok = results.filter(r => r.status === "fulfilled").flatMap(r => r.value);
     const failedRs = results.filter(r => r.status === "rejected").map(r => r.reason);
     const failedList = failedRs.map(e => e.message);
-    const failedIds = visible().filter((c, i) => results[i].status === "rejected").map(c => c.id);
+    const failedIds = channels.filter((c, i) => results[i].status === "rejected").map(c => c.id);
     if (ok.length) {
       // keep last-known videos from any channel that failed this time
-      videos = ok.concat(videos.filter(v => failedIds.includes(v.cid))).sort((a, b) => new Date(b.published) - new Date(a.published)).slice(0, 80);
+      videos = capFeed(ok.concat(videos.filter(v => failedIds.includes(v.cid))));
       save("videos", videos);
     }
     const why0 = (failedRs.find(e => e.why) || {}).why;
@@ -916,8 +931,10 @@ function renderChannels() {
   const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   for (const c of channels) {
     const wrap = mk("div", "", "crow"), row = mk("div", "", "row"), info = mk("div"), act = mk("span");
-    info.append(mk("div", c.name), mk("div", (c.tags || []).join(" · ") || "No tags", "ctags"));
-    const tb = mk("button", editing === c.id ? "Done" : "Tags"); tb.style.color = "var(--acc)";
+    const facts = [...(c.tags || [])];
+    if (c.kidsOnly) facts.unshift("Children's channel");
+    info.append(mk("div", c.name), mk("div", facts.join(" · ") || "No tags", "ctags"));
+    const tb = mk("button", editing === c.id ? "Done" : "Edit"); tb.style.color = "var(--acc)";
     tb.onclick = () => { editing = editing === c.id ? null : c.id; renderChannels(); };
     const rb = mk("button", "Remove");
     rb.onclick = () => { channels = channels.filter(x => x.id !== c.id); save("channels", channels); noteLocal(); renderChannels(); };
@@ -937,7 +954,12 @@ function renderChannels() {
         if (!(c.tags || []).includes(name)) c.tags = [...(c.tags || []), name];
         save("channels", channels); noteLocal(); renderChannels();
       };
-      add.append(inp, ab); ed.append(chips, add); wrap.append(ed);
+      add.append(inp, ab);
+      // Children's channel: kept out of your feed, shown under the Children's filter
+      const kl = mk("label", "", "kcheck kidonly"), kc = mk("input"); kc.type = "checkbox"; kc.checked = !!c.kidsOnly;
+      kc.onchange = () => { c.kidsOnly = kc.checked; save("channels", channels); noteLocal(); renderChannels(); };
+      kl.append(kc, mk("span", "Children's channel: keep it out of my feed (see it under the Children's filter)"));
+      ed.append(chips, add, kl); wrap.append(ed);
     }
     box.append(wrap);
   }

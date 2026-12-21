@@ -146,7 +146,7 @@ export function prune(map, max, keep = new Set()) {
 /** Local state -> {"ch:UC…": {...}, "link:<id>": {...}, "set:speed": 1.25, "set:skipOn": true}. */
 export function projectKv({ channels = [], linked = [], speed, skipOn }) {
   const out = {};
-  for (const c of channels) out["ch:" + c.id] = { name: c.name || "", avatar: c.avatar || "", tags: c.tags || [], kids: !!c.kids, added: c.added || 0 };
+  for (const c of channels) out["ch:" + c.id] = { name: c.name || "", avatar: c.avatar || "", tags: c.tags || [], kids: !!c.kids, kidsOnly: !!c.kidsOnly, added: c.added || 0 };
   for (const v of linked) out["link:" + v.id] = { title: v.title || "", author: v.author || "", cid: v.cid || "", at: v.at || 0 };
   if (speed !== undefined) out["set:speed"] = speed;
   if (skipOn !== undefined) out["set:skipOn"] = !!skipOn;
@@ -172,7 +172,7 @@ export function applyKv(state, entries, dirty = {}) {
     if (kind === "ch" && CHANNEL_RE.test(id)) {
       const rest = channels.filter(c => c.id !== id);
       channels = v ? [...rest, { ...(channels.find(c => c.id === id) || {}), id, name: String(v.name || id), avatar: String(v.avatar || ""),
-        tags: Array.isArray(v.tags) ? v.tags.map(String) : [], kids: !!v.kids, added: Number(v.added) || 0 }] : rest;
+        tags: Array.isArray(v.tags) ? v.tags.map(String) : [], kids: !!v.kids, kidsOnly: !!v.kidsOnly, added: Number(v.added) || 0 }] : rest;
       changed = true;
     } else if (kind === "link" && isVid(id)) {
       const rest = linked.filter(x => x.id !== id);

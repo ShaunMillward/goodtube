@@ -9,6 +9,7 @@ All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangel
 - End now: stop watching for today on every device a child has. +15 min today undoes it.
 - History per child for the last 7 days: each video's length, time watched, whether it was finished, and any time skipped ahead.
 - Hide a single video from a child, from their history; Show brings it back.
+- Children's channels: mark a channel you follow only for your children and it stays out of your feed. A Children's filter shows those channels' videos, with a count of new ones since you last looked. The mark syncs between devices.
 - Ask for 15 more minutes: a child can ask when their time runs out (3 times a day). The request appears at the top of the parent's app and on the child's card, and the child's device updates with the answer.
 
 ### Changed

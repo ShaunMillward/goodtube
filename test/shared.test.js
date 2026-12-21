@@ -134,3 +134,14 @@ describe("timeOfDay", () => {
     expect(timeOfDay(0)).toBe("midnight");
   });
 });
+
+describe("children's channels in sync", () => {
+  it("carries the children's-channel mark both ways", () => {
+    const c = { id: "UC" + "a".repeat(22), name: "SciShow Kids", tags: [], kidsOnly: true };
+    const kv = projectKv({ channels: [c] });
+    expect(kv["ch:" + c.id].kidsOnly).toBe(true);
+    const { state } = applyKv({ channels: [] }, [{ k: "ch:" + c.id, v: kv["ch:" + c.id] }]);
+    expect(state.channels[0].kidsOnly).toBe(true);
+    expect(applyKv({ channels: [] }, [{ k: "ch:" + c.id, v: { name: "X" } }]).state.channels[0].kidsOnly).toBe(false);
+  });
+});

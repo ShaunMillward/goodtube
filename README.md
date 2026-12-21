@@ -9,7 +9,7 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 ## What it does
 
 - **Channel feed.** Newest long-form videos from your channels, newest first. Shorts are left out.
-- **Tags and filtering.** Label channels (Science, Cooking...) and filter the feed with one tap.
+- **Tags and filtering.** Label channels (Science, Cooking...) and filter the feed with one tap. Channels you only follow for your children can be kept out of your feed and checked under a **Children's** filter, which shows how many new videos have arrived since you last looked.
 - **Channel pages.** Tap a channel's logo or name to see just its videos.
 - **Resume and watched state.** Remembers where you stopped. A video only counts as watched when you've actually finished it.
 - **Accounts and sync.** Sign in with a username and password and your channels, tags, played links, progress, watched marks and playback settings follow you between phone, tablet and the iPhone Safari player. Stored by your own Worker in a small Cloudflare D1 database.
