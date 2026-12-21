@@ -2,14 +2,14 @@
 
 **Watch on purpose.** GoodTube is a small installable web app (a PWA) that gives you a calm, algorithm-free feed of the YouTube channels you actually care about. No recommendations, no Shorts, no endless scroll.
 
-It is deliberately tiny: static files plus a few lines of Cloudflare Worker code, **all served by one Worker**. There is no database, no account system and no build step.
+It is deliberately small: static files plus a Cloudflare Worker, **all served by one Worker**, with a small D1 database for accounts and children's profiles. There is no build step.
 
 > GoodTube is an independent hobby project. It is not affiliated with, endorsed by or sponsored by YouTube, Google or SponsorBlock.
 
 ## What it does
 
 - **Channel feed.** Newest long-form videos from your channels, newest first. Shorts are left out.
-- **Mindful mode.** Optional: GoodTube asks how long you want to watch, shows only videos that fit in that time (at your playback speed, from where you left off), counts only time spent playing, and offers a calm stop when the time's up. Turn it on under Channels → Mindful watching. Needs the YouTube Data API key (see [Children's profiles](#childrens-profiles)) for video lengths.
+- **Mindful mode.** Optional: GoodTube asks how long you want to watch, shows only videos that fit in that time (at your playback speed, from where you left off), counts only time spent playing, and offers a calm stop when the time's up. Turn it on under Settings → Mindful watching. Needs the YouTube Data API key (see [Children's profiles](#childrens-profiles)) for video lengths.
 - **Tags and filtering.** Label channels (Science, Cooking...) and filter the feed with one tap. Channels you only follow for your children can be kept out of your feed and checked under a **Children's** filter, which shows how many new videos have arrived since you last looked.
 - **Channel pages.** Tap a channel's logo or name to see just its videos.
 - **Resume and watched state.** Remembers where you stopped. A video only counts as watched when you've actually finished it.
@@ -18,6 +18,7 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 - **Play a link.** Paste any YouTube link to watch it with the same tools. On Android you can also share links to the installed app.
 - **Children's profiles.** Each child gets their own channels and a daily watch time. Hand a device to a child and GoodTube offers only videos that fit in the time they have left, then stops. The limits are kept by your Worker, so clearing the app's data doesn't get round them. Inspired by [ClockwiseTV](https://clockwisetv.com).
 - **Passcode gate.** Everything useful sits behind a passcode or an account. A passcode on its own gives the full app on one device (no sync); it's also the invite needed to create an account. You can revoke passcodes individually.
+- **Simple layout.** Three tabs (Feed, Children, Settings). Pull down or tap the logo to refresh. Children's devices get their own bright, playful look with big buttons and a time-left ring.
 - **Phone-friendly.** Landscape full-screen mode with fading controls, Android back-button handling, light and dark themes, install prompts.
 - **Picture in Picture on iPhone.** iOS only allows PiP in Safari, not in Home Screen apps. GoodTube includes an "Open in Safari" hand-off page for that.
 
@@ -51,6 +52,7 @@ The Worker exists because browsers are not allowed to read YouTube's feeds direc
 | `index.html` | The app's page: markup and styles |
 | `app.js` | The app's logic (feed, player, channels, children's profiles, sync) |
 | `kid.html`, `kid.js` | What a device handed to a child shows: session picker, videos that fit, simple player |
+| `fonts/` | Fredoka and Nunito (self-hosted, SIL Open Font Licence, licence files alongside) for children's devices |
 | `shared.js` | Code shared by the app and the Safari player: link parsing, SponsorBlock skipping, sync merging |
 | `watch.html`, `watch.js` | Minimal player page used by the iOS "Open in Safari" hand-off |
 | `worker.js`, `src/` | The Worker: routing in `worker.js`; `src/core.js` (sessions, passwords, database), `src/youtube.js` and `src/videos.js` (feeds, video lengths), `src/kids.js` (children's profiles and time) |
@@ -133,7 +135,7 @@ Deploy again so it applies. Never commit passcodes to the repo.
 Optional plain variables (they survive redeploys because `wrangler.jsonc` sets `keep_vars`):
 
 - `LIVE_HOST`: the hostname of your real site, e.g. `goodtube.example.com`. Any other address (preview builds, `workers.dev`) then shows a **BETA** tag and amber icon, so test copies can't be mistaken for the real one.
-- `ADMINS` (optional): usernames, comma-separated, who can see everyone with an account and remove an account, e.g. `shaun`. Admins see a **People with accounts** section under Account in the Channels panel; nobody else can see or use it. Removing an account needs the admin's own password, deletes everything stored for it and signs it out everywhere. An admin can't remove themselves or another admin there (use Delete account for yourself).
+- `ADMINS` (optional): usernames, comma-separated, who can see everyone with an account and remove an account, e.g. `shaun`. Admins see a **People with accounts** section under Settings → Family; nobody else can see or use it. Removing an account needs the admin's own password, deletes everything stored for it and signs it out everywhere. An admin can't remove themselves or another admin there (use Delete account for yourself).
 - `PBKDF2_ITERATIONS`: how hard passwords are to crack if the database ever leaked. The default (20,000) fits the free plan's 10 ms CPU limit per request. On Workers Paid, set it to `100000`, the most Workers allows. Existing passwords are upgraded the next time each person signs in.
 - `WATCH_URL`: normally leave this unset. The iPhone "Open in Safari" button opens `/watch.html` on your own site in Safari. Only set it if you host `watch.html` somewhere else.
 
@@ -174,11 +176,11 @@ There are two ways in:
 | Channels, tags, links, progress, speed | On this device only | Synced to every device you sign in on |
 | iPhone "Open in Safari" sends your place back | No (Safari keeps its own) | Yes |
 
-**Creating an account needs a passcode**, so passcodes work as invites. Someone already using a passcode can tap **Channels > Account > Create an account**. Whatever was on that device (channels, progress, settings) is added to the new account. Usernames are 3 to 32 letters, numbers, dots, dashes or underscores, and not case-sensitive. Passwords must be at least 12 characters.
+**Creating an account needs a passcode**, so passcodes work as invites. Someone already using a passcode can tap **Settings → the account card → Create an account**. Whatever was on that device (channels, progress, settings) is added to the new account. Usernames are 3 to 32 letters, numbers, dots, dashes or underscores, and not case-sensitive. Passwords must be at least 12 characters.
 
 **How sync works.** The app sends changes a few seconds after you make them (progress at most every 30 seconds while a video plays, and when you pause, close or leave it). It fetches changes from your other devices whenever you return to it. If both devices changed the same thing, the change that hasn't reached the server yet wins; otherwise the latest one does. Signing in on a device that already has channels adds them to the account, with the account's copy winning on anything both have. Signing out removes the account's channels and progress from that device (they stay in the account).
 
-**Sessions.** Signing in sets an httpOnly, Secure, SameSite=Strict cookie that page scripts can't read. It lasts 90 days from last use. **Channels > Account** has Change password (which signs out your other devices), Sign out, Sign out on every device, and Delete account (removes the account and everything synced to it).
+**Sessions.** Signing in sets an httpOnly, Secure, SameSite=Strict cookie that page scripts can't read. It lasts 90 days from last use. **Settings → the account card** has Change password (which signs out your other devices), Sign out, Sign out on every device, and Delete account (removes the account and everything synced to it).
 
 **iPhone "Open in Safari".** Safari and the Home Screen app don't share storage or cookies, so the app gives the Safari page a short-lived token when you hand off. The token only lets that page read and save progress for that one video, for 12 hours, and it's removed from the address bar as soon as the page opens. Your password and session never leave the app. Deleting the account or changing `PASSCODES` cancels outstanding tokens.
 
@@ -197,7 +199,7 @@ Give each friend their own passcode (add it to `PASSCODES`, comma-separated). Th
 
 ## Children's profiles
 
-Needs an account and a YouTube Data API key (below). In **Channels → Children**:
+Needs an account and a YouTube Data API key (below). In the **Children** tab:
 
 1. **Set a parent PIN** (4 to 8 digits; setting it needs your account password). It's the same on every device.
 2. **Add a child**: a name and colour, daily watch time for school days and weekends, the session lengths they can pick, optional watching hours (for example 7am to 7:30pm on school days), the longest single video, whether they can skip ahead, and which of your channels they can watch. Add as many children as you like.
@@ -205,12 +207,12 @@ Needs an account and a YouTube Data API key (below). In **Channels → Children*
 
 On a child's device, GoodTube asks how long they want to watch, then shows up to 12 videos from their channels that fit in that time, part-watched ones first. YouTube's own controls are hidden and replaced with Play/Pause, back 10 seconds, captions and full screen; skipping ahead is undone unless you allowed it, and speed is fixed at normal. Only time actually spent playing counts. If a rewind means a video won't finish in time, a notice says so straight away, and playback stops at the limit. When the session or the day's time runs out, a "That's it" screen lists what they watched. Outside the watching hours the device says when videos start, or that they're finished for today, and a video playing at the end of the hours stops then.
 
-**From your own phone**, on each child under Children:
+**From your own phone**, in the Children tab (the ⋯ menu on a child's card, or tap the child for their page):
 
 - **+15 min today** adds time for today only; unused time doesn't carry over.
 - **End now** stops watching for today on any device the child has (a playing video stops within half a minute). +15 min today undoes it.
 - **History** shows the last 7 days: each video, how long it is, how much was watched, whether it was finished and any time skipped ahead (if you allow skipping). **Hide** keeps a video off that child's list from then on; hidden videos are listed at the bottom with **Show** to bring them back.
-- **Requests.** When a child's time for the day runs out, they can tap **Ask for 15 more minutes** (up to 3 times a day). The request appears at the top of GoodTube on any device where you're signed in (it checks every minute while the app is open) and on the child's card, with **Yes** and **Not today**. The child's device updates by itself with the answer. GoodTube doesn't send push notifications, so you'll only see a request while GoodTube is open.
+- **Requests.** When a child's time for the day runs out, they can tap **Ask for 15 more minutes** (up to 3 times a day). The request appears at the top of GoodTube on any device where you're signed in (it checks every minute while the app is open) and as a card in the Children tab, with **Yes** and **Not today**; the Children tab shows how many are waiting. The child's device updates by itself with the answer. GoodTube doesn't send push notifications, so you'll only see a request while GoodTube is open.
 
 **How it's enforced.** Handing over swaps the device's account session for a child session that can only use the child routes: the Worker builds the video list, counts the time, and refuses everything else (adding channels, playing links, sync, settings). Clearing the app's data on the device signs it out completely, and getting back in needs your password. Ten wrong PINs lock the PIN until the account password is used. Changes to a child's settings apply on their device straight away.
 
@@ -254,7 +256,7 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 | --- | --- |
 | A child's device says "Not ready yet" | The Worker has no `YT_API_KEY` secret. Add it (see [Children's profiles](#childrens-profiles)) |
 | A child sees "Nothing else fits" straight away | Their channels' recent videos are all longer than the time left or their longest-video setting, or they've watched them all. New channels' feeds are read a few at a time, so try again in a minute |
-| Forgot the parent PIN | On the child's device tap Parent, then "Use the account password instead". Then set a new PIN under Children |
+| Forgot the parent PIN | On the child's device tap Parent, then "Use the account password instead". Then set a new PIN under Settings → Parent PIN |
 | "Passcode not accepted" | Wrong passcode, or the `PASSCODES` secret has stray characters |
 | No "Sign in" or "Create account" tabs | Accounts need the D1 database. Check the Worker's **Settings > Bindings** shows `DB` |
 | "You've been signed out" | The session expired (90 days unused), the password was changed on another device, or someone used "Sign out on every device" |

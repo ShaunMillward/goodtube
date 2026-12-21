@@ -1,7 +1,7 @@
 import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft } from "./shared.js";
 
-const VERSION = "2.7";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Mindful mode";
+const VERSION = "3.0";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Redesign";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -44,8 +44,8 @@ $("lockCancel").onclick = () => $("lock").classList.remove("on");
 
 // A request came back 401: the passcode was revoked, or the account session expired or was signed out elsewhere.
 function authLost() {
-  $("refresh").textContent = "↻";
-  for (const id of ["panel", "linkp"]) $(id).classList.remove("on");
+  setRefreshing(false);
+  closeScreens();
   if (account) { account = null; save("account", null); syncOn = false; return showLock("You've been signed out. Please sign in again.", "login"); }
   forgetPass(); showLock("Passcode not accepted.", "pass");
 }
@@ -104,7 +104,7 @@ function signedIn(username) {
   syncOn = !!cfg.sync;
   $("lockmsg").textContent = ""; $("lock").classList.remove("on");
   toast(`Signed in as ${username}`);
-  if ($("panel").classList.contains("on")) { renderChannels(); renderChildren(true); renderAccount(); }
+  closeScreens(); showTabs(); setTab("feed");
   checkAsks();
   pullSync().then(() => refresh());
   openPending();
@@ -119,15 +119,15 @@ async function signOutAccount({ all = false, quiet = false } = {}) {
   try { await postJson("/logout", { all }); } catch { /* offline: the cookie still expires on its own */ }
   account = null; save("account", null); syncOn = false;
   clearSynced(); save("lastUser", "");
-  if (!quiet) { $("panel").classList.remove("on"); render(); showLock("Signed out. Your channels and progress are kept in your account.", "login"); }
+  kidsData = null; showTabs();
+  if (!quiet) { closeScreens(); setTab("feed"); render(); showLock("Signed out. Your channels and progress are kept in your account.", "login"); }
 }
 
-// ---- Account panel (inside Channels) ----
-function renderAccount() {
-  const box = $("acct"); box.textContent = "";
+// ---- Account (Settings > Account) ----
+function renderAccount(box) {
   const msg = mkEl("div", "err"); msg.style.cssText = "padding:0 0 8px;text-align:left";
   if (account) {
-    box.append(mkEl("h2", "", "Account"),
+    box.append(
       mkEl("p", "note", `Signed in as ${account.username}. Your channels, tags, links, progress and speed sync to every device you sign in on.`));
     const pwRow = mkEl("div", "add"), cur = mkEl("input"), nw = mkEl("input");
     cur.type = nw.type = "password"; cur.placeholder = "Current password"; nw.placeholder = "New password (12+ characters)";
@@ -154,20 +154,18 @@ function renderAccount() {
         const r = await postJson("/account/delete", { password: pw });
         if (!r.ok) { msg.textContent = r.status === 401 ? "Password not recognised." : "Couldn't delete it. Try again."; return; }
         account = null; save("account", null); syncOn = false; clearSynced(); save("lastUser", "");
-        $("panel").classList.remove("on"); render(); showLock("Your account has been deleted.", "pass");
+        kidsData = null; showTabs(); closeScreens(); setTab("feed"); render(); showLock("Your account has been deleted.", "pass");
       } catch { msg.textContent = "Couldn't reach the server."; }
     };
     box.append(del, msg);
-    renderPeople(box);
     return;
   }
-  box.append(mkEl("h2", "", "Account"));
   if (cfg.accounts) {
     box.append(mkEl("p", "note", "You're using a passcode, so progress stays on this device. Create an account (or sign in) to sync your channels, progress and settings across devices."),
       mkEl("button", "pill2", "Create an account", () => showLock("", "signup")),
       mkEl("button", "pill2", "Sign in to an account", () => showLock("", "login")));
   }
-  box.append(mkEl("button", "pill2", "Forget passcode", () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); }));
+  box.append(mkEl("button", "pill2", "Forget passcode", () => { forgetPass(); closeScreens(); setTab("feed"); showLock(""); }));
 }
 
 /** For admins (usernames in the Worker's ADMINS setting): everyone with an account, and Remove. Hidden for everyone else. */
@@ -178,9 +176,9 @@ async function renderPeople(box) {
     if (!r.ok) return;   // not an admin: nothing to show
     users = (await r.json()).users;
   } catch { return; }
-  if (!$("panel").classList.contains("on") || !box.isConnected) return;
+  if (!box.isConnected) return;
   const sec = mkEl("div", "people"), msg = mkEl("div", "err");
-  sec.append(mkEl("h2", "", "People with accounts"),
+  sec.append(
     mkEl("p", "note", "Only you see this, because your username is in the Worker's ADMINS setting. Removing an account deletes everything stored for it and signs it out on every device."));
   const day = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   for (const u of users) {
@@ -220,16 +218,31 @@ const clock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math
 const mindOn = () => mindful && !!mind && !mindStale(mind);
 let mindLast = 0, mindWarned = false, mindSaveAt = 0;
 function saveMind() { save("mindSession", mind); showMindPill(); }
-function mindNote(bold, rest = "") { const n = mkEl("div", "mindnote"); if (bold) n.append(mkEl("b", "", bold)); n.append(document.createTextNode(rest)); return n; }
+function mindNote(bold, rest = "") { const n = mkEl("p", "fitnote"); if (bold) n.append(mkEl("b", "", bold)); n.append(document.createTextNode(rest)); return n; }
 
-/** The time-left chip at the start of the filter row. */
+/** The time-left bar under the header: time left, a progress line, tap for options. */
 function showMindPill() {
-  const pill = $("mindPill"), on = mindOn();
-  if (!!pill !== on) return renderFilters();
+  const box = $("mindbar"), on = mindOn();
+  box.textContent = "";
   if (!on) return;
-  const left = mindLeft(mind);
-  pill.textContent = mind.budget === null ? "No limit" : mind.over ? "Time's up" : `${Math.ceil(left / 60)} min left`;
-  pill.classList.toggle("low", mind.budget !== null && (mind.over || left < 300));
+  const left = mindLeft(mind), low = mind.budget !== null && (mind.over || left < 300);
+  const b = mkEl("button", "mbar" + (low ? " low" : ""), "", () => showMindSheet("session"));
+  b.id = "mindPill";
+  b.insertAdjacentHTML("afterbegin", '<svg class="clk" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg>');
+  const t = mkEl("span", "mt"), line = mkEl("span", "");
+  if (mind.budget === null) line.append(mkEl("b", "", "No time limit this session"));
+  else if (mind.over) line.append(mkEl("b", "", "Time's up"));
+  else line.append(mkEl("b", "", `${Math.ceil(left / 60)} min left`), document.createTextNode(" "), mkEl("small", "", `of ${Math.round(mind.budget / 60)}`));
+  t.append(line);
+  if (mind.budget !== null) {
+    const track = mkEl("span", "track"), fill = document.createElement("i");
+    fill.style.width = Math.max(0, Math.min(100, left / mind.budget * 100)) + "%";
+    track.append(fill); t.append(track);
+  }
+  b.append(t);
+  b.insertAdjacentHTML("beforeend", '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+  b.setAttribute("aria-label", mind.budget === null ? "Mindful watching: no time limit. Options" : mind.over ? "Mindful watching: time's up. Options" : `Mindful watching: ${Math.ceil(left / 60)} of ${Math.round(mind.budget / 60)} minutes left. Options`);
+  box.append(b);
 }
 
 /** The full-screen question: "How long do you want to watch?", or what to do with the current session. */
@@ -272,7 +285,7 @@ function maybeAskMind() {
 function setMindful(on) {
   mindful = on; save("mindful", on); noteLocal();
   if (!on) { mind = null; save("mindSession", null); closeMindSheet(); } else mind = null;
-  showMindPill(); render(); renderMindSetting();
+  showMindPill(); render(); if (tab === "set") renderSettings();
 }
 function mindOverBlock() {
   const box = mkEl("div", "mindover");
@@ -281,14 +294,6 @@ function mindOverBlock() {
     mkEl("button", "pill2", "5 more minutes", () => mindMore(300)),
     mkEl("button", "pill2", "Start a new session", () => showMindSheet("ask")));
   return box;
-}
-function renderMindSetting() {
-  const box = $("mindset"); box.textContent = "";
-  const lab = mkEl("label", "kcheck"), cb = mkEl("input"); cb.type = "checkbox"; cb.checked = mindful;
-  cb.onchange = () => setMindful(cb.checked);
-  lab.append(cb, mkEl("span", "", "Ask how long I want to watch"));
-  box.append(mkEl("h2", "", "Mindful watching"), lab,
-    mkEl("p", "note", "When you open GoodTube after an hour away, it asks how long you want to watch, then shows only videos that fit in that time, at your playback speed. Only time spent playing counts. When the time's up you can finish the video or stop. Videos opened in Safari aren't counted."));
 }
 
 // Count playing time once a second
@@ -388,14 +393,17 @@ function openChannel(id) { feedY = window.scrollY; chan = id; render(); window.s
 function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); }
 function renderFilters() {
   const box = $("filters"), kids = hasKidsChannels(), tags = filter === KIDS_FILTER ? [] : allTags(); box.textContent = "";
-  box.style.display = (tags.length || kids || mindOn()) && !chan ? "flex" : "none";
-  if (mindOn()) { const m = mkEl("button", "chip mindchip", "", () => showMindSheet("session")); m.id = "mindPill"; box.append(m); showMindPill(); }
+  box.style.display = (tags.length || kids) && !chan ? "flex" : "none";
   const pick = t => () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
-  if (tags.length || kids) for (const t of ["", ...tags]) box.append(mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All", pick(t)));
+  if (tags.length || kids) for (const t of ["", ...tags]) {
+    const b = mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All", pick(t)); b.setAttribute("aria-pressed", filter === t); box.append(b);
+  }
   if (kids) {
     const kidIds = new Set(channels.filter(c => c.kidsOnly).map(c => c.id));
     const fresh = filter === KIDS_FILTER ? 0 : videos.filter(v => kidIds.has(v.cid) && new Date(v.published).getTime() > kidsSeen).length;
-    const b = mkEl("button", "chip kidchip" + (filter === KIDS_FILTER ? " on" : ""), fresh ? `Children's · ${fresh} new` : "Children's", pick(KIDS_FILTER));
+    const b = mkEl("button", "chip kidchip" + (filter === KIDS_FILTER ? " on" : ""), "Children's", pick(KIDS_FILTER));
+    b.setAttribute("aria-pressed", filter === KIDS_FILTER);
+    if (fresh) { const n = mkEl("b", "", String(fresh)); n.setAttribute("aria-label", `${fresh} new`); b.append(n); }
     box.append(b);
   }
   if (filter === KIDS_FILTER) { kidsSeen = Date.now(); save("kidsSeen", kidsSeen); }
@@ -417,7 +425,8 @@ function card(v) {
 }
 
 function render(error) {
-  const y = window.scrollY; // keep your place in the list
+  const y = tab === "feed" ? window.scrollY : feedScroll; // keep your place in the list
+  showMindPill();
   if (filter && !(filter === KIDS_FILTER ? hasKidsChannels() : allTags().includes(filter))) { filter = ""; save("filter", ""); }
   if (chan && !visible().some(c => c.id === chan)) chan = null;
   renderFilters();
@@ -444,7 +453,7 @@ function render(error) {
     shown = shown.filter(v => chOf(v) === cur);
   } else if (filter && filter !== KIDS_FILTER) shown = shown.filter(v => tagsFor(v).includes(filter));
   if (mindOn() && mind.budget !== null) {
-    if (mind.over) { el.append(mindOverBlock()); window.scrollTo(0, 0); syncLayers(); return; }
+    if (mind.over) { el.append(mindOverBlock()); if (tab === "feed") window.scrollTo(0, 0); syncLayers(); return; }
     const left = mindLeft(mind);
     if (!cfg.kids) el.append(mindNote("", "This GoodTube can't look up video lengths, so it's showing everything. Your time still counts down."));
     else {
@@ -458,7 +467,7 @@ function render(error) {
   }
   if (!shown.length && (cur || filter) && !mindOn()) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
   for (const v of shown) el.append(card(v));
-  window.scrollTo(0, y);
+  if (tab === "feed") window.scrollTo(0, y);
   syncLayers();
 }
 
@@ -499,7 +508,7 @@ function capFeed(list) {
 async function doRefresh(force) {
   if (!authed()) return showLock();
   if (!channels.length) { pullSync(); return render(); }
-  $("refresh").textContent = "…";
+  setRefreshing(true);
   try {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     let throttled = false;
@@ -543,7 +552,7 @@ async function doRefresh(force) {
     backfill();
     pullSync();
   } catch { render("Could not reach the feed. Showing the last saved list."); }
-  $("refresh").textContent = "↻";
+  setRefreshing(false);
 }
 
 // ---- Player with progress tracking (YouTube IFrame API) ----
@@ -795,6 +804,7 @@ function pullSync() {
           if (!$("player").classList.contains("on")) render();
           if ($("linkp").classList.contains("on")) renderLinks();
           if ($("panel").classList.contains("on")) renderChannels();
+          if (tab === "set") renderSettings();
         }
         lastSync = d.now; save("lastSync", lastSync);
         if (!d.more) break;
@@ -829,170 +839,250 @@ async function backfill() {
 // ---- Children's profiles (in the Channels panel). Stored and enforced by the Worker: see src/kids.js ----
 const KID_COLORS = { green: "#16a34a", blue: "#2563eb", purple: "#7c3aed", orange: "#ea580c", pink: "#db2777", teal: "#0d9488" };
 const SESSION_CHOICES = [10, 15, 20, 30, 45, 60], LONGEST_CHOICES = [10, 15, 20, 25, 30, 45, 60];
-let kidsData = null, kidEdit = null;   // kidEdit: the profile id being edited, "new", or null
-let kidHist = null;                    // the profile id whose history is open
+let kidsData = null;
 const DEFAULT_HOURS = { weekday: [420, 1170], weekend: [450, 1200] };   // 7am to 7:30pm, 7:30am to 8pm
 const minsLabel = s => (s < 60 ? `${Math.round(s)} sec` : `${Math.round(s / 60)} min`);
 const errLine = () => { const m = mkEl("div", "err"); m.style.cssText = "padding:0 0 8px;text-align:left"; return m; };
 const kidApi = (path, body) => (body === undefined ? fetch(`${API}${path}`) : postJson(path, body));
 
+// ---- Children tab ----
+// One card per child: time left as a ring, a Hand over button in their colour, and ⋯ for the rest. Tapping the
+// child opens their detail screen (time, quick actions, the last week's history). Requests for more time sit on top.
+const KID_DARK = { green: "#15803d", blue: "#1d4ed8", purple: "#6d28d9", orange: "#c2410c", pink: "#be185d", teal: "#0f766e" };
+let kidMenu = null;   // the child whose ⋯ menu is open
+const kidColor = k => KID_COLORS[k.settings.color] || KID_COLORS.green;
+const kidDark = k => KID_DARK[k.settings.color] || KID_DARK.green;
+const SVG = (w, body, extra = "") => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${body}</svg>`;
+const PHONE = '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/>';
+
+/** A ring showing what's left of today: the number in the middle, the arc in the child's colour. */
+function ringEl(k, size, stroke) {
+  const t = k.today, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const frac = t.budget > 0 ? Math.max(0, Math.min(1, t.remaining / t.budget)) : 0;
+  const el = mkEl("span", "ring"); el.style.width = el.style.height = size + "px";
+  el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${stroke}"/>` +
+    (frac > 0 ? `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${kidColor(k)}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${(c * frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` : "") + "</svg>";
+  const n = mkEl("span"); n.style.fontSize = Math.round(size / 4) + "px";
+  n.append(document.createTextNode(String(Math.floor(t.remaining / 60))), mkEl("small", "", "min"));
+  el.append(n);
+  return el;
+}
+/** One line saying where a child is today. */
+function kidStatus(k) {
+  const t = k.today, h = k.settings.hours, span = h && (t.weekend ? h.weekend : h.weekday);
+  const hours = span ? `${timeOfDay(span[0])} to ${timeOfDay(span[1])}` : "any time of day";
+  if (t.reason === "ended") return "Ended for today";
+  if (t.reason === "early") return `Watching starts at ${timeOfDay(t.opens)}`;
+  if (t.reason === "late") return "Finished for today (watching hours)";
+  if (t.remaining < 60) return `Used today's ${Math.round(t.budget / 60)} min`;
+  return `left of today's ${Math.round(t.budget / 60)} min · ${hours}`;
+}
+
 async function renderChildren(reload) {
-  const box = $("kids"); box.textContent = "";
-  box.append(mkEl("h2", "", "Children"));
-  if (!account) {
-    box.append(mkEl("p", "note", cfg.accounts ? "Children's profiles need an account. Create one or sign in under Account below."
-      : "Children's profiles need an account, which this GoodTube server doesn't offer."));
-    return;
-  }
+  const box = $("kids");
+  $("addKid").hidden = true;
+  if (!account) return;
   if (reload || !kidsData) {
-    box.append(mkEl("p", "note", "Loading…"));
+    if (!kidsData) { box.textContent = ""; box.append(mkEl("p", "note", "Loading…")); }
     try {
       const r = await kidApi("/profiles");
       if (r.status === 401) return authLost();
       if (!r.ok) throw 0;
       kidsData = await r.json();
-    } catch { box.lastChild.textContent = "Couldn't load children's profiles. Check your connection."; return; }
-    return renderChildren();
+    } catch { if (!kidsData) { box.lastChild.textContent = "Couldn't load children's profiles. Check your connection."; return; } }
+    showKidBadge();
   }
-  const msg = errLine();
-  box.append(mkEl("p", "note", "Each child gets their own channels and a daily watch time. Hand them this device and GoodTube only offers videos that fit in the time they have left. Taking it back needs your PIN."));
-  if (!kidsData.ready) box.append(mkEl("p", "err", "Setup needed: add a YouTube Data API key to the Worker as the secret YT_API_KEY. Until then, children will have nothing to watch."));
-  box.append(pinBlock(msg));
-  for (const k of kidsData.children) box.append(kidEdit === k.id ? childForm(k, msg) : childCard(k, msg));
-  if (kidEdit === "new") box.append(childForm(null, msg));
-  else box.append(mkEl("button", "pill2", "Add a child", () => { kidEdit = "new"; renderChildren(); }));
-  box.append(msg);
+  box.textContent = "";
+  $("addKid").hidden = false;
+  if (!kidsData.ready) {
+    const s = mkEl("div", "setup");
+    s.append(mkEl("b", "", "Setup needed. "), document.createTextNode("Add a YouTube Data API key to the Worker as the secret YT_API_KEY. Until then, children will have nothing to watch."));
+    box.append(s);
+  }
+  if (!kidsData.hasPin || kidsData.pinLocked) {
+    const c = mkEl("div", "card2 stack"); c.style.marginBottom = "14px";
+    c.append(mkEl("b", "", kidsData.pinLocked ? "Your parent PIN is locked" : "First, set a parent PIN"),
+      mkEl("p", "note", kidsData.pinLocked ? "It was locked after too many wrong tries. Set it again to unlock it." : "You'll need it to take a device back from a child. It's the same on every device."),
+      mkEl("button", "btn main", "Set a PIN", openPin));
+    box.append(c);
+  }
+  for (const k of kidsData.children) for (const a of k.asks || []) box.append(askCard(k, a));
+  if (!kidsData.children.length) {
+    const c = mkEl("div", "card2 stack");
+    c.append(mkEl("b", "", "No children yet"),
+      mkEl("p", "note", "Each child gets their own channels and a daily watch time. Hand them this device and GoodTube only offers videos that fit in the time they have left."),
+      mkEl("button", "btn main", "Add a child", () => openKidForm(null)));
+    box.append(c);
+  }
+  for (const k of kidsData.children) box.append(childCard(k));
+  if (kidsData.hasPin && !kidsData.pinLocked) {
+    const p = mkEl("div", "pinline");
+    p.append(mkEl("span", "", "Parent PIN is set"), mkEl("button", "", "Change PIN", openPin));
+    box.append(p);
+  }
+  if (subStack.length) redrawSub();
 }
+$("addKid").onclick = () => openKidForm(null);
+document.addEventListener("click", e => { if (kidMenu && !e.target.closest(".kmenu,.more")) { kidMenu = null; renderChildren(); } });
 
-function pinBlock(msg) {
-  const wrap = mkEl("div"), form = mkEl("div", "add"), pw = mkEl("input"), pin = mkEl("input");
-  pw.type = "password"; pw.placeholder = "Your account password"; pw.autocomplete = "current-password";
-  pin.type = "password"; pin.inputMode = "numeric"; pin.maxLength = 8; pin.placeholder = "New parent PIN (4 to 8 digits)"; pin.autocomplete = "off";
-  form.style.flexDirection = "column";
-  form.append(pw, pin, mkEl("button", "", "Save PIN", async () => {
-    if (!/^\d{4,8}$/.test(pin.value)) { msg.textContent = "Use 4 to 8 digits for the PIN."; return; }
-    msg.textContent = "Saving…";
-    try {
-      const r = await kidApi("/pin", { password: pw.value, pin: pin.value });
-      if (r.ok) { msg.textContent = "PIN saved. It works on every device."; kidsData.hasPin = true; kidsData.pinLocked = false; pw.value = pin.value = ""; form.hidden = true; return; }
-      msg.textContent = r.status === 401 ? "Password not recognised." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't save the PIN.";
-    } catch { msg.textContent = "Couldn't reach the server."; }
-  }));
-  if (kidsData.hasPin) {
-    form.hidden = true;
-    wrap.append(mkEl("p", "note", kidsData.pinLocked ? "Your parent PIN was locked after too many wrong tries. Set it again to unlock it." : "Parent PIN is set. You need it to take a device back from a child."),
-      mkEl("button", "pill2", "Change PIN", () => { form.hidden = !form.hidden; }));
-  } else {
-    wrap.append(mkEl("p", "note", "First, set a parent PIN. You'll need it to take a device back from a child."));
+function childCard(k) {
+  const card = mkEl("article", "kc card2"), top = mkEl("div", "top");
+  const who = mkEl("button", "who", "", () => openKidDetail(k));
+  const nm = mkEl("span", "nm"); nm.append(mkEl("b", "", k.name), mkEl("small", "", kidStatus(k)));
+  who.append(ringEl(k, 64, 7), nm);
+  who.setAttribute("aria-label", `${k.name}: ${Math.floor(k.today.remaining / 60)} minutes ${kidStatus(k)}. Open details`);
+  const more = mkEl("button", "more", "", () => { kidMenu = kidMenu === k.id ? null : k.id; renderChildren(); });
+  more.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+  more.setAttribute("aria-label", `More for ${k.name}`); more.setAttribute("aria-expanded", kidMenu === k.id);
+  top.append(who, more);
+  const hand = mkEl("button", "hand", "", () => handOver(k));
+  hand.style.background = kidDark(k);
+  hand.insertAdjacentHTML("afterbegin", SVG(18, PHONE));
+  hand.append(document.createTextNode(`Hand this device to ${k.name}`));
+  card.append(top, hand);
+  if (kidMenu === k.id) {
+    const m = mkEl("div", "kmenu"); m.setAttribute("role", "menu");
+    const item = (t, fn) => { const b = mkEl("button", "", t, () => { kidMenu = null; fn(); }); b.setAttribute("role", "menuitem"); m.append(b); };
+    item("+15 minutes today", () => addTime(k));
+    if (k.today.reason !== "ended") item("End watching for today", () => endNow(k));
+    item("History", () => openKidDetail(k));
+    item("Edit settings", () => openKidForm(k));
+    card.append(m);
+    setTimeout(() => { const f = m.querySelector("button"); if (f) f.focus(); });
   }
-  wrap.append(form);
-  return wrap;
-}
-
-function childCard(k, msg) {
-  const card = mkEl("div", "crow"), row = mkEl("div", "row"), info = mkEl("div"), dot = mkEl("span", "kdot");
-  dot.style.background = KID_COLORS[k.settings.color] || KID_COLORS.green;
-  const name = mkEl("div"); name.append(dot, document.createTextNode(k.name));
-  const t = k.today, h = k.settings.hours;
-  const status = t.reason === "ended" ? "Ended for today" : `Today: ${Math.round(t.used / 60)} of ${Math.round(t.budget / 60)} min`;
-  const span = h && (t.weekend ? h.weekend : h.weekday);
-  const hours = span ? ` · ${timeOfDay(span[0])} to ${timeOfDay(span[1])}` : "";
-  info.append(name, mkEl("div", "ctags", `${status}${hours} · ${k.channels.length} channel${k.channels.length === 1 ? "" : "s"}`));
-  const edit = mkEl("button", "", "Edit", () => { kidEdit = k.id; renderChildren(); }); edit.style.color = "var(--acc)";
-  row.append(info, edit);
-  const acts = mkEl("div", "chips");
-  acts.append(
-    mkEl("button", "chip on", `Hand this device to ${k.name}`, () => handOver(k, msg)),
-    mkEl("button", "chip", "+15 min today", async () => {
-      try {
-        const r = await kidApi(`/profiles/${k.id}/extra`, { minutes: 15 });
-        if (!r.ok) throw 0;
-        k.today = (await r.json()).today; msg.textContent = `${k.name} has 15 more minutes today.`; renderChildren();
-      } catch { msg.textContent = "Couldn't add time. Try again."; }
-    }));
-  if (t.reason !== "ended") {
-    acts.append(mkEl("button", "chip", "End now", async () => {
-      if (!confirm(`End watching for ${k.name} today? Any video playing stops within half a minute. "+15 min today" undoes it.`)) return;
-      try {
-        const r = await kidApi(`/profiles/${k.id}/end`, {});
-        if (!r.ok) throw 0;
-        k.today = (await r.json()).today; k.asks = []; msg.textContent = `Watching has ended for ${k.name} today.`; renderChildren();
-      } catch { msg.textContent = "Couldn't end it. Try again."; }
-    }));
-  }
-  acts.append(mkEl("button", "chip" + (kidHist === k.id ? " on" : ""), "History", () => { kidHist = kidHist === k.id ? null : k.id; renderChildren(); }));
-  card.append(row);
-  for (const a of k.asks || []) card.append(askRow(k, a, msg));
-  card.append(acts);
-  if (kidHist === k.id) card.append(historyPanel(k, msg));
   return card;
 }
 
-/** "Ava is asking for 15 more minutes" with Yes and Not today. */
-function askRow(k, a, msg, after) {
-  const row = mkEl("div", "kask");
-  row.append(mkEl("span", "", `${k.name} is asking for ${a.minutes} more minutes`));
+async function addTime(k) {
+  try {
+    const r = await kidApi(`/profiles/${k.id}/extra`, { minutes: 15 });
+    if (!r.ok) throw 0;
+    k.today = (await r.json()).today; toast(`${k.name} has 15 more minutes today.`, 3000); renderChildren();
+  } catch { toast("Couldn't add time. Try again.", 3000); }
+}
+async function endNow(k) {
+  if (!confirm(`End watching for ${k.name} today? Any video playing stops within half a minute. "+15 minutes" undoes it.`)) return;
+  try {
+    const r = await kidApi(`/profiles/${k.id}/end`, {});
+    if (!r.ok) throw 0;
+    k.today = (await r.json()).today; k.asks = []; toast(`Watching has ended for ${k.name} today.`, 3000); renderChildren(); showKidBadge();
+  } catch { toast("Couldn't end it. Try again.", 3000); }
+}
+
+/** A request for more time, with Yes and Not today. Used on the Children tab and in the banner. */
+function askCard(k, a, after) {
+  const c = mkEl("section", "kreq"), p = mkEl("p");
+  p.append(mkEl("b", "", k.name), document.createTextNode(` is asking for ${a.minutes} more minutes`));
+  if (a.created) p.append(mkEl("small", "", ago(a.created)));
   const answer = yes => async () => {
     try {
       const r = await kidApi(`/profiles/${k.id}/answer`, { id: a.id, answer: yes ? "yes" : "no" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok && r.status !== 409) throw 0;
-      if (d.today) k.today = d.today;
-      k.asks = (k.asks || []).filter(x => x.id !== a.id);
-      const text = r.status === 409 ? "That request was already answered." : yes ? `${k.name} has ${a.minutes} more minutes.` : `Told ${k.name} not today.`;
-      if (msg) msg.textContent = text; else toast(text, 3000);
-      if (after) after(); else renderChildren();
-    } catch { if (msg) msg.textContent = "Couldn't send your answer. Try again."; else toast("Couldn't send your answer.", 3000); }
+      if (d.today && k.today) k.today = d.today;
+      if (k.asks) k.asks = k.asks.filter(x => x.id !== a.id);
+      toast(r.status === 409 ? "That request was already answered." : yes ? `${k.name} has ${a.minutes} more minutes.` : `Told ${k.name} not today.`, 3000);
+      if (after) after(); else { renderChildren(); checkAsks(); }
+    } catch { toast("Couldn't send your answer. Try again.", 3000); }
   };
-  row.append(mkEl("button", "chip on", "Yes", answer(true)), mkEl("button", "chip", "Not today", answer(false)));
-  return row;
+  const row = mkEl("div", "two");
+  row.append(mkEl("button", "btn main", `Yes, ${a.minutes} more`, answer(true)), mkEl("button", "btn", "Not today", answer(false)));
+  c.append(p, row);
+  return c;
 }
 
-/** The last week of what a child watched, with Hide for anything you'd rather they didn't see again. */
-function historyPanel(k, msg) {
-  const box = mkEl("div", "khist");
-  box.append(mkEl("p", "note", "Loading…"));
-  (async () => {
-    let d;
-    try { const r = await kidApi(`/profiles/${k.id}/history`); if (!r.ok) throw 0; d = await r.json(); }
-    catch { box.firstChild.textContent = "Couldn't load the history."; return; }
-    box.textContent = "";
-    const today = k.today.day;
-    const dayName = day => {
-      if (day === today) return "Today";
-      const dt = new Date(day + "T12:00:00Z");
-      return dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-    };
-    const hide = (v, hidden) => async () => {
+// ---- One child: detail screen ----
+function openKidDetail(k) {
+  const right = () => mkEl("button", "", "Edit", () => openKidForm(k));
+  openSub(k.name, body => kidDetail(body, k.id), { back: "Children", right });
+}
+function kidDetail(body, id) {
+  const k = kidsData && kidsData.children.find(x => x.id === id);
+  if (!k) return closeSub();
+  const hero = mkEl("div", "khero");
+  hero.append(ringEl(k, 120, 10), mkEl("p", "", kidStatus(k)));
+  $("subTitle").textContent = k.name;
+  const acts = mkEl("div", "kacts");
+  const act = (label, icon, fn, color) => { const b = mkEl("button", "", "", fn); b.insertAdjacentHTML("afterbegin", SVG(22, icon, `style="color:${color}"`)); b.append(document.createTextNode(label)); acts.append(b); return b; };
+  act("+15 min", '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', () => addTime(k), "var(--acc)");
+  const end = act(k.today.reason === "ended" ? "Ended" : "End now", '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor"/>', () => endNow(k), "var(--bad)");
+  end.disabled = k.today.reason === "ended";
+  act("Hand over", PHONE, () => handOver(k), "var(--acc)");
+  for (const a of k.asks || []) body.append(askCard(k, a));
+  body.append(hero, acts);
+  const hist = mkEl("div"); hist.append(mkEl("p", "note", "Loading history…"));
+  body.append(hist);
+  loadHistory(k, hist);
+}
+async function loadHistory(k, box) {
+  let d;
+  try { const r = await kidApi(`/profiles/${k.id}/history`); if (!r.ok) throw 0; d = await r.json(); }
+  catch { box.textContent = ""; box.append(mkEl("p", "note", "Couldn't load the history.")); return; }
+  box.textContent = "";
+  const dayName = day => day === k.today.day ? "Today"
+    : new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const hide = (v, hidden) => async () => {
+    try {
+      const r = await kidApi(`/profiles/${k.id}/hide`, { v, hidden });
+      if (!r.ok) throw 0;
+      toast(hidden ? `Hidden from ${k.name}.` : `${k.name} can see it again.`, 2500); loadHistory(k, box);
+    } catch { toast("Couldn't change that. Try again.", 3000); }
+  };
+  const thumb = id => { const i = document.createElement("img"); i.alt = ""; i.loading = "lazy"; i.src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`; return i; };
+  if (!d.days.length) box.append(mkEl("p", "note", `Nothing watched in the last week.`));
+  for (const day of d.days) {
+    const h = mkEl("h3", "hday", dayName(day.day)); h.append(mkEl("span", "", minsLabel(day.seconds)));
+    box.append(h);
+    for (const v of day.videos) {
+      const row = mkEl("div", "hrow"), text = mkEl("div");
+      const facts = [v.dur ? `${minsLabel(v.dur)} video` : "", v.dur && v.reached >= v.dur - 30 ? "watched it all" : `watched ${minsLabel(v.seconds)}`];
+      if (v.skipped >= 30) facts.push(`skipped ahead ${minsLabel(v.skipped)}`);
+      text.append(mkEl("b", "", v.title || "A video"), mkEl("small", "", facts.filter(Boolean).join(" · ")));
+      const b = mkEl("button", "", v.hidden ? "Show" : "Hide", hide(v.id, !v.hidden));
+      b.setAttribute("aria-label", `${v.hidden ? "Show" : "Hide"} ${v.title || "this video"}`);
+      row.append(thumb(v.id), text, b);
+      box.append(row);
+    }
+  }
+  if (d.hidden.length) {
+    box.append(mkEl("h3", "hday", "Hidden videos"));
+    for (const v of d.hidden) {
+      const row = mkEl("div", "hrow"), text = mkEl("div");
+      text.append(mkEl("b", "", v.title || v.id));
+      const b = mkEl("button", "", "Show", hide(v.id, false)); b.setAttribute("aria-label", `Show ${v.title || "this video"}`);
+      row.append(thumb(v.id), text, b);
+      box.append(row);
+    }
+  }
+}
+
+function openKidForm(k) {
+  openSub(k ? `Edit ${k.name}` : "New child", body => {
+    const msg = errLine();
+    body.append(childForm(k, msg, changed => { closeSub(); if (changed) renderChildren(true); }), msg);
+  }, { back: k ? k.name : "Children" });
+}
+
+// ---- Parent PIN (Children, and Settings > Parent PIN) ----
+function openPin() {
+  openSub(kidsData && kidsData.hasPin ? "Change parent PIN" : "Set a parent PIN", body => {
+    const msg = errLine(), pw = mkEl("input"), pin = mkEl("input"), f = mkEl("form", "stack");
+    pw.type = "password"; pw.placeholder = "Your account password"; pw.autocomplete = "current-password";
+    pin.type = "password"; pin.inputMode = "numeric"; pin.maxLength = 8; pin.placeholder = "New PIN (4 to 8 digits)"; pin.autocomplete = "off";
+    const go = mkEl("button", "btn main", "Save PIN"); go.type = "submit";
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (!/^\d{4,8}$/.test(pin.value)) { msg.textContent = "Use 4 to 8 digits for the PIN."; return; }
+      msg.textContent = "Saving…";
       try {
-        const r = await kidApi(`/profiles/${k.id}/hide`, { v, hidden });
-        if (!r.ok) throw 0;
-        msg.textContent = hidden ? `Hidden from ${k.name}.` : `${k.name} can see it again.`; renderChildren();
-      } catch { msg.textContent = "Couldn't change that. Try again."; }
+        const r = await kidApi("/pin", { password: pw.value, pin: pin.value });
+        if (r.ok) { kidsData.hasPin = true; kidsData.pinLocked = false; toast("PIN saved. It works on every device.", 3000); closeSub(); renderChildren(); if (tab === "set") renderSettings(); return; }
+        msg.textContent = r.status === 401 ? "Password not recognised." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't save the PIN.";
+      } catch { msg.textContent = "Couldn't reach the server."; }
     };
-    if (!d.days.length) box.append(mkEl("p", "note", `Nothing watched in the last week.`));
-    for (const day of d.days) {
-      box.append(mkEl("h4", "", `${dayName(day.day)} · ${minsLabel(day.seconds)}`));
-      for (const v of day.videos) {
-        const row = mkEl("div", "kvid"), text = mkEl("div");
-        const facts = [v.dur ? `${minsLabel(v.dur)} video` : "", `watched ${minsLabel(v.seconds)}`];
-        if (v.dur && v.reached >= v.dur - 30) facts.push("finished");
-        if (v.skipped >= 30) facts.push(`skipped ahead ${minsLabel(v.skipped)}`);
-        text.append(mkEl("div", "kvt", v.title || "A video"), mkEl("div", "ctags", facts.filter(Boolean).join(" · ")));
-        row.append(text, v.hidden ? mkEl("button", "kvh", "Show", hide(v.id, false)) : mkEl("button", "kvh", "Hide", hide(v.id, true)));
-        box.append(row);
-      }
-    }
-    if (d.hidden.length) {
-      box.append(mkEl("h4", "", "Hidden videos"));
-      for (const v of d.hidden) {
-        const row = mkEl("div", "kvid");
-        row.append(mkEl("div", "kvt", v.title || v.id), mkEl("button", "kvh", "Show", hide(v.id, false)));
-        box.append(row);
-      }
-    }
-  })();
-  return box;
+    f.append(mkEl("p", "note", "You'll need the PIN to take a device back from a child. It's the same on every device, and setting it needs your account password."), pw, pin, go, msg);
+    body.append(f);
+  }, { back: "Back" });
 }
 
 // ---- Requests from children, shown wherever you are in the app ----
@@ -1006,20 +1096,32 @@ async function checkAsks() {
     showAsks((await r.json()).asks || []);
   } catch { /* offline: try again later */ } finally { askBusy = false; }
 }
+let openAsks = [];
 function showAsks(asks) {
+  const before = openAsks.map(a => a.id).join();
+  openAsks = asks; showKidBadge();
+  if (tab === "kids" && asks.map(a => a.id).join() !== before) renderChildren(true);
   let bar = $("askbar");
-  if (!asks.length) { if (bar) bar.remove(); return; }
+  // On the Children tab the requests are already on screen
+  if (!asks.length || tab === "kids") { if (bar) bar.remove(); return; }
   if (!bar) { bar = mkEl("div"); bar.id = "askbar"; bar.setAttribute("role", "status"); document.body.append(bar); }
   bar.textContent = "";
-  for (const a of asks) bar.append(askRow({ id: a.child.id, name: a.child.name }, a, null, () => { checkAsks(); if (kidsData) renderChildren(true); }));
+  for (const a of asks) bar.append(askCard({ id: a.child.id, name: a.child.name }, a, () => { checkAsks(); if (kidsData) renderChildren(true); }));
+}
+function showKidBadge() {
+  const n = kidsData ? kidsData.children.reduce((s, k) => s + (k.asks || []).length, 0) : openAsks.length;
+  const b = $("kidBadge"), count = Math.max(n, openAsks.length);
+  b.hidden = !count; b.textContent = String(count);
+  b.setAttribute("aria-label", `${count} request${count === 1 ? "" : "s"}`);
 }
 setInterval(checkAsks, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAsks(); });
 
-async function handOver(k, msg) {
+async function handOver(k) {
+  const msg = { set textContent(t) { toast(t, 3500); } };
   if (!kidsData.hasPin) { msg.textContent = "Set a parent PIN first, so you can take the device back."; return; }
-  if (!kidsData.ready) { msg.textContent = "Add the YouTube API key first (see Setup needed above)."; return; }
-  if (!k.channels.length) { msg.textContent = `Choose some channels for ${k.name} first (Edit).`; return; }
+  if (!kidsData.ready) { msg.textContent = "Add the YouTube API key first (see Setup needed)."; return; }
+  if (!k.channels.length) { msg.textContent = `Choose some channels for ${k.name} first (Edit settings).`; return; }
   if (!confirm(`Hand this device to ${k.name}? GoodTube will show only ${k.name}'s videos until you enter your PIN.`)) return;
   await pushSync({ now: true });   // send anything unsent before this device stops being yours
   try {
@@ -1030,11 +1132,11 @@ async function handOver(k, msg) {
   } catch { msg.textContent = "Couldn't reach the server."; }
 }
 
-function childForm(k, msg) {
+function childForm(k, msg, done) {
   const s = k ? k.settings : { color: "green", weekday: 45, weekend: 90, sessions: [15, 30], longest: 25, skip: false };
   const picked = new Set(k ? k.channels : []), sessions = new Set(s.sessions);
   let color = s.color;
-  const f = mkEl("div", "kf crow");
+  const f = mkEl("div", "kf");
   const label = t => mkEl("label", "", t);
   const name = mkEl("input"); name.value = k ? k.name : ""; name.placeholder = "Name"; name.maxLength = 30;
   const colors = mkEl("div", "chips");
@@ -1103,20 +1205,20 @@ function childForm(k, msg) {
     try {
       const r = await kidApi(k ? `/profiles/${k.id}` : "/profiles", body);
       if (!r.ok) { msg.textContent = r.status === 400 ? "Check the details and try again." : "Couldn't save. Try again."; return; }
-      msg.textContent = ""; kidEdit = null; renderChildren(true);
+      msg.textContent = ""; done(true);
     } catch { msg.textContent = "Couldn't reach the server."; }
   });
-  const cancel = mkEl("button", "chip", "Cancel", () => { kidEdit = null; renderChildren(); });
+  const cancel = mkEl("button", "chip", "Cancel", () => done(false));
   const btns = mkEl("div", "chips kbtns"); btns.append(save_, cancel);
   if (k) {
     const del = mkEl("button", "chip", "Delete", async () => {
       if (!confirm(`Delete ${k.name}'s profile and their watch history? Any device handed to ${k.name} is signed out.`)) return;
-      try { const r = await kidApi(`/profiles/${k.id}/delete`, {}); if (!r.ok) throw 0; kidEdit = null; renderChildren(true); }
+      try { const r = await kidApi(`/profiles/${k.id}/delete`, {}); if (!r.ok) throw 0; closeSub(); done(true); }
       catch { msg.textContent = "Couldn't delete. Try again."; }
     });
     del.className = "chip kdel"; btns.append(del);
   }
-  f.append(mkEl("h3", "", k ? `Edit ${k.name}` : "New child"), label("Name"), name, label("Colour"), colors, label("Minutes a day"), times, label("Session lengths they can choose"), sess,
+  f.append(label("Name"), name, label("Colour"), colors, label("Minutes a day"), times, label("Session lengths they can choose"), sess,
     label("Watching hours"), hoursLab, hoursGrid, label("Longest single video"), longest, skipLab, label("Channels they can watch"), chList, btns);
   return f;
 }
@@ -1129,11 +1231,10 @@ function renderChannels() {
     const facts = [...(c.tags || [])];
     if (c.kidsOnly) facts.unshift("Children's channel");
     info.append(mk("div", c.name), mk("div", facts.join(" · ") || "No tags", "ctags"));
-    const tb = mk("button", editing === c.id ? "Done" : "Edit"); tb.style.color = "var(--acc)";
+    const tb = mk("button", editing === c.id ? "Done" : "Edit"); tb.style.color = "var(--acc)"; tb.style.minHeight = "44px";
+    tb.setAttribute("aria-expanded", editing === c.id); tb.setAttribute("aria-label", `${editing === c.id ? "Done editing" : "Edit"} ${c.name}`);
     tb.onclick = () => { editing = editing === c.id ? null : c.id; renderChannels(); };
-    const rb = mk("button", "Remove");
-    rb.onclick = () => { channels = channels.filter(x => x.id !== c.id); save("channels", channels); noteLocal(); renderChannels(); };
-    act.append(tb, rb); row.append(info, act); wrap.append(row);
+    act.append(tb); row.append(info, act); wrap.append(row);
     if (editing === c.id) {
       const ed = mk("div", "", "ed"), chips = mk("div", "", "chips");
       for (const t of allTags()) {
@@ -1154,17 +1255,21 @@ function renderChannels() {
       const kl = mk("label", "", "kcheck kidonly"), kc = mk("input"); kc.type = "checkbox"; kc.checked = !!c.kidsOnly;
       kc.onchange = () => { c.kidsOnly = kc.checked; save("channels", channels); noteLocal(); renderChannels(); };
       kl.append(kc, mk("span", "Children's channel: keep it out of my feed (see it under the Children's filter)"));
-      ed.append(chips, add, kl); wrap.append(ed);
+      const rb = mk("button", "Remove this channel", "btn danger");
+      rb.style.cssText = "width:100%;margin-top:12px";
+      rb.onclick = () => { if (!confirm(`Remove ${c.name}? Its videos leave your feed.`)) return; channels = channels.filter(x => x.id !== c.id); editing = null; save("channels", channels); noteLocal(); renderChannels(); };
+      ed.append(chips, add, kl, rb); wrap.append(ed);
     }
     box.append(wrap);
   }
 }
-$("edit").onclick = () => { $("panel").classList.add("on"); renderChannels(); renderMindSetting(); renderChildren(true); renderAccount(); };
+function openChannels() { $("handle").value = ""; $("msg").textContent = ""; editing = null; renderChannels(); $("panel").classList.add("on"); }
 $("done").onclick = () => {
   editing = null;
   $("panel").classList.remove("on");
   videos = videos.filter(v => channels.some(c => c.id === v.cid));
-  render(); refresh(); maybeAskMind();
+  render(); refresh();
+  if (tab === "set") renderSettings();
 };
 $("addBtn").onclick = async () => {
   const val = $("handle").value.trim().replace(/\/+$/, ""); if (!val) return;
@@ -1183,10 +1288,136 @@ $("addBtn").onclick = async () => {
     save("channels", channels); noteLocal(); $("handle").value = ""; $("msg").textContent = ""; renderChannels();
   } catch { $("msg").textContent = "Couldn't find that channel. Check the handle or paste its UC… ID."; }
 };
+// ---- Tabs: Feed, Children (accounts only) and Settings ----
+let tab = "feed", feedScroll = 0;
+function showTabs() {
+  const kidsTab = document.querySelector('#tabs [data-tab="kids"]');
+  kidsTab.hidden = !account || !cfg.accounts;
+  $("tabs").style.setProperty("--n", kidsTab.hidden ? 2 : 3);
+  if (kidsTab.hidden && tab === "kids") setTab("feed");
+}
+function setTab(t) {
+  if (t === tab) {
+    if (t === "feed") window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    return;
+  }
+  if (tab === "feed") feedScroll = window.scrollY;
+  tab = t;
+  document.body.classList.remove("t-feed", "t-kids", "t-set");
+  document.body.classList.add("t-" + t);
+  for (const b of document.querySelectorAll("#tabs button")) { if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
+  if (t === "feed") { render(); window.scrollTo(0, feedScroll); }
+  else {
+    window.scrollTo(0, 0);
+    if (t === "kids") { kidMenu = null; renderChildren(true); const bar = $("askbar"); if (bar) bar.remove(); }
+    if (t === "set") renderSettings();
+  }
+  if (t !== "kids") checkAsks();
+  syncLayers();
+}
+document.body.classList.add("t-feed");
+for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => setTab(b.dataset.tab);
+
+// ---- Sub-screens (Account, a child's detail, a form…): a stack, each with a back button ----
+const subStack = [];
+function openSub(title, build, { back = "Back", right = null } = {}) {
+  subStack.push({ title, build, back, right });
+  drawSub();
+  $("sub").classList.add("on");
+}
+function drawSub() {
+  const top = subStack[subStack.length - 1];
+  $("subTitle").textContent = top.title; $("subBackT").textContent = top.back;
+  const r = $("subRight"); r.textContent = ""; if (top.right) r.append(top.right());
+  const body = $("subBody"); body.textContent = "";
+  top.build(body);
+  $("sub").scrollTop = 0;
+}
+const redrawSub = () => { if (subStack.length) { const y = $("sub").scrollTop; drawSub(); $("sub").scrollTop = y; } };
+function closeSub() {
+  subStack.pop();
+  if (subStack.length) drawSub(); else $("sub").classList.remove("on");
+}
+$("subBack").onclick = closeSub;
+/** Closes every screen opened over the tabs (used when signing in or out). */
+function closeScreens() {
+  subStack.length = 0;
+  for (const id of ["sub", "panel", "linkp", "help"]) $(id).classList.remove("on");
+}
+
+// ---- Settings tab ----
+let isAdmin = null;   // null: not checked yet
+function switchRow(label, hint, on, set) {
+  const row = mkEl("button", "srow", "", () => { set(!on); renderSettings(); });
+  row.setAttribute("role", "switch"); row.setAttribute("aria-checked", on);
+  const l = mkEl("span", "sl"); l.append(mkEl("span", "", label)); if (hint) l.append(mkEl("small", "", hint));
+  const sw = mkEl("span", "switch"); sw.setAttribute("aria-checked", on); sw.append(document.createElement("i"));
+  row.append(l, sw);
+  return row;
+}
+function goRow(label, value, fn, hint) {
+  const row = mkEl("button", "srow", "", fn);
+  const l = mkEl("span", "sl"); l.append(mkEl("span", "", label)); if (hint) l.append(mkEl("small", "", hint));
+  const v = mkEl("span", "sv", value || "");
+  v.insertAdjacentHTML("beforeend", '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+  row.append(l, v);
+  return row;
+}
+function group(title, rows) {
+  const g = mkEl("section", "sgroup"), list = mkEl("div", "slist");
+  g.append(mkEl("h2", "", title));
+  for (const r of rows) if (r) list.append(r);
+  g.append(list);
+  return g;
+}
+function renderSettings() {
+  const box = $("setList"); box.textContent = "";
+  // Account
+  const ac = mkEl("button", "acard", "", () => openSub("Account", renderAccount, { back: "Settings" }));
+  const av = mkEl("span", "avatar"); av.textContent = account ? account.username.charAt(0).toUpperCase() : "?";
+  const at = mkEl("span");
+  at.append(mkEl("b", "", account ? account.username : "Using a passcode"),
+    mkEl("small", "", account ? "Account · synced across your devices" : cfg.accounts ? "Sign in or create an account to sync" : "This device only"));
+  ac.append(av, at);
+  ac.insertAdjacentHTML("beforeend", '<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+  box.append(ac);
+  // Watching
+  const sp = mkEl("label", "srow"), sl = mkEl("span", "sl", "Speed"), sel = document.createElement("select");
+  for (const v of [1, 1.25, 1.5, 1.75, 2]) { const o = document.createElement("option"); o.value = String(v); o.textContent = v + "×"; sel.append(o); }
+  sel.value = String(speed);
+  sel.onchange = () => { speed = clampSpeed(sel.value); save("speed", speed); noteLocal(); $("speed").value = String(speed); };
+  sp.append(sl, sel);
+  box.append(group("Watching", [
+    switchRow("Mindful watching", "Ask how long I want to watch", mindful, on => setMindful(on)),
+    sp,
+    switchRow("Skip sponsor segments", "Using SponsorBlock", skipOn, on => { skipOn = on; save("skipOn", skipOn); noteLocal(); showSkip(); }),
+    isStandalone() ? null : switchRow("Picture in Picture", "From the next video", pipMode, on => { pipMode = on; save("pip", pipMode); showPip(); }),
+  ]));
+  // Feed
+  box.append(group("Feed", [
+    goRow("Channels", String(channels.length), openChannels),
+    goRow("Recent links", String(linked.length), () => { $("linkMsg").textContent = ""; renderLinks(); $("linkp").classList.add("on"); }),
+  ]));
+  // Family (accounts)
+  if (account && cfg.accounts) {
+    const rows = [goRow("Parent PIN", kidsData ? (kidsData.hasPin && !kidsData.pinLocked ? "Set" : "Not set") : "", () => { if (kidsData) openPin(); })];
+    if (isAdmin) rows.push(goRow("People with accounts", "", () => openSub("People with accounts", renderPeople, { back: "Settings" }), "Only you see this"));
+    box.append(group("Family", rows));
+    if (!kidsData) renderChildren(true).then(() => { if (tab === "set") renderSettings(); });
+    if (isAdmin === null) {
+      isAdmin = false;
+      fetch(`${API}/admin/users`).then(r => { isAdmin = r.ok; if (isAdmin && tab === "set") renderSettings(); }).catch(() => { isAdmin = null; });
+    }
+  }
+  // About
+  box.append(group("About", [goRow("How GoodTube works", "", openHelp)]));
+}
+
 // ---- Back button / back gesture closes the top-most screen instead of leaving the app ----
 const dom = (id, btn) => ({ isOpen: () => $(id).classList.contains("on"), close: () => $(btn).click() });
-const LAYERS = [dom("player", "close"), dom("panel", "done"), dom("help", "helpDone"), dom("linkp", "linkDone"),
-  { isOpen: () => !!chan, close: () => backToFeed() }];
+const LAYERS = [{ isOpen: () => tab !== "feed", close: () => setTab("feed") },
+  { isOpen: () => !!chan, close: () => backToFeed() },
+  dom("panel", "done"), dom("linkp", "linkDone"), dom("help", "helpDone"), dom("sub", "subBack"), dom("player", "close")];
 let stack = [], sentinel = false, skipPops = 0, settleT = null;
 function settle() {
   clearTimeout(settleT);
@@ -1199,14 +1430,29 @@ function syncLayers() {
   for (const l of LAYERS) { const i = stack.indexOf(l); if (l.isOpen()) { if (i < 0) stack.push(l); } else if (i >= 0) stack.splice(i, 1); }
   settle();
 }
-for (const id of ["player", "panel", "help", "linkp"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
+for (const id of ["player", "panel", "help", "linkp", "sub"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
 addEventListener("popstate", () => {
   if (skipPops) { skipPops--; return; }
   sentinel = false;
   const l = stack.pop(); if (l) l.close();
   syncLayers();
 });
-$("refresh").onclick = () => refresh(true);
+// Tap the logo: back to the top of the feed, refreshed
+document.querySelector("header .logo").onclick = () => { window.scrollTo(0, 0); refresh(true); };
+// Pull down at the top of the feed to refresh
+{
+  let y0 = null, armed = false;
+  addEventListener("touchstart", e => { y0 = tab === "feed" && window.scrollY <= 0 && !document.documentElement.classList.contains("lock") ? e.touches[0].clientY : null; armed = false; }, { passive: true });
+  addEventListener("touchmove", e => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    armed = dy > 70;
+    $("pull").textContent = armed ? "Release to refresh" : "Pull to refresh";
+    $("pull").classList.toggle("on", dy > 20);
+  }, { passive: true });
+  addEventListener("touchend", () => { if (y0 !== null) { $("pull").classList.remove("on"); if (armed) refresh(true); } y0 = null; armed = false; }, { passive: true });
+}
+function setRefreshing(on) { const p = $("pull"); if (on) { p.textContent = "Refreshing…"; p.classList.add("on"); } else p.classList.remove("on"); }
 
 // ---- Play a link ----
 let linked = load("linked", []).filter(v => v && isVid(v.id));   // [{id, title, author, cid}] newest first
@@ -1256,11 +1502,11 @@ function openPending() {
 const probe = document.createElement("div");
 probe.style.cssText = "position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";
 document.body.append(probe);
-$("helpBtn").onclick = () => {
+function openHelp() {
   const c = getComputedStyle(probe);
   $("dbg").textContent = `Screen ${innerWidth}×${innerHeight}, safe insets top/right/bottom/left: ${[c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(parseInt).join("/")}`;
   $("help").classList.add("on");
-};
+}
 $("helpDone").onclick = () => $("help").classList.remove("on");
 
 let cfg = load("cfg", {}), betaApplied = false;
@@ -1279,7 +1525,7 @@ function applyConfig() {
     const tag = mkEl("span", "", "BETA"); tag.style.cssText = "background:#f59e0b;color:#000;font-size:10px;font-weight:700;border-radius:6px;padding:1px 6px;margin-left:8px;letter-spacing:0";
     document.querySelector("header .logo").append(tag);
   }
-  showSafari();
+  showSafari(); showTabs();
 }
 applyConfig();
 if (!CHILD_DEVICE) fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); checkAsks(); showMindPill(); maybeAskMind(); fetchLengths(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});

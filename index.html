@@ -21,13 +21,99 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html.lock,html.lock body{overflow:hidden;background:#000}
-header{flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid var(--line);z-index:5}
+header{flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px 0;padding:14px 16px 12px;border-bottom:1px solid var(--line);z-index:5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
 h1{font-size:20px;margin:0}
 button{font:inherit;color:inherit;background:none;border:0;padding:8px;cursor:pointer}
 button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .bar button{color:var(--acc);font-weight:600}
 main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
+body{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+.logo{cursor:pointer}
+.iconbtn{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink)!important;display:flex;align-items:center;justify-content:center;padding:0}
+#mindbar{flex-basis:100%}
+#mindbar:empty{display:none}
+.mbar{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)!important;font-weight:400!important;text-align:left}
+.mbar .mt{flex:1;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.mbar .mt b{font-weight:600}.mbar .mt small{color:var(--mute);font-size:14px}
+.mbar .track{display:block;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.mbar .track i{display:block;height:4px;background:var(--acc)}
+.mbar.low .track i{background:var(--bad)}.mbar.low svg.clk{stroke:var(--bad)}
+#pull{flex-basis:100%;height:0;overflow:hidden;text-align:center;color:var(--mute);font-size:13px;transition:height .15s}
+#pull.on{height:22px}
+.fitnote{color:var(--mute);font-size:13px;margin:0 0 14px}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:12;display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:6px 8px env(safe-area-inset-bottom,0px)}
+#tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;color:var(--mute);font-size:12px;padding:4px}
+#tabs button[aria-current=page]{color:var(--acc);font-weight:600}
+#tabs b{position:absolute;top:2px;left:50%;margin-left:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tabpage{display:none;max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 18px) 16px 32px}
+body.t-kids #tabKids,body.t-set #tabSet{display:block}
+body:not(.t-feed) header.bar,body:not(.t-feed) #list{display:none}
+html.lock #tabs{display:none}
+.pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px}
+.pagehead h1{font-size:28px;letter-spacing:-.4px}
+.headbtn{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:15px}
+.subhead{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:0 -8px}
+.backbtn{display:flex;align-items:center;gap:2px;min-height:44px;color:var(--acc);font-weight:500;padding:0 8px}
+#subRight button{color:var(--acc);font-weight:500;min-height:44px;padding:0 8px}
+.subtitle{font-size:26px;letter-spacing:-.3px;margin:6px 0 16px}
+.card2{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.kreq{display:flex;flex-direction:column;gap:12px;margin:0 0 14px;padding:14px;border-radius:16px;background:color-mix(in srgb,var(--acc) 12%,var(--card));border:1px solid color-mix(in srgb,var(--acc) 45%,var(--line))}
+.kreq p{margin:0;font-size:15px}.kreq p small{display:block;color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.btn{min-height:46px;border-radius:12px;font-weight:600;font-size:15px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.btn.main{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.btn.danger{color:var(--bad)}
+.kc{position:relative;display:flex;flex-direction:column;gap:14px;margin:0 0 14px}
+.kc .top{display:flex;gap:12px;align-items:center}
+.kc .who{display:flex;gap:14px;align-items:center;flex:1;min-width:0;text-align:left;padding:0}
+.ring{position:relative;flex:none;display:inline-block}
+.ring svg{display:block}
+.ring span{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;line-height:1}
+.ring small{font-size:10px;font-weight:500;color:var(--mute);margin-top:3px}
+.kc .nm{display:flex;flex-direction:column;gap:3px;min-width:0}
+.kc .nm b{font-size:18px}.kc .nm small{font-size:13px;color:var(--mute);line-height:1.35}
+.more{flex:none;width:44px;height:44px;border-radius:22px;color:var(--mute);display:flex;align-items:center;justify-content:center;padding:0}
+.hand{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:12px;color:#fff;font-weight:700;font-size:15px}
+.kmenu{position:absolute;right:10px;top:58px;z-index:3;width:220px;padding:6px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgb(0 0 0/.3);display:flex;flex-direction:column}
+.kmenu button{min-height:44px;text-align:left;padding:0 12px;border-radius:10px;font-size:15px}
+.kmenu button:hover,.kmenu button:focus-visible{background:var(--bg)}
+.pinline{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:14px;margin:6px 2px}
+.pinline button{color:var(--acc);font-weight:600;min-height:44px}
+.setup{border-radius:14px;padding:14px;margin:0 0 14px;background:color-mix(in srgb,var(--bad) 10%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 40%,var(--line));font-size:14px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.khero{display:flex;flex-direction:column;align-items:center;gap:8px;margin:0 0 18px;text-align:center}
+.khero h2{margin:4px 0 0;font-size:24px}.khero p{margin:0;color:var(--mute);font-size:14px}
+.kacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.kacts button{min-height:64px;border-radius:14px;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px}
+.kacts button:disabled{opacity:.45}
+.hday{display:flex;justify-content:space-between;margin:14px 0 2px;font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.hday span{text-transform:none;letter-spacing:0}
+.hrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hrow img,.hrow .ph{flex:none;width:72px;height:41px;border-radius:8px;object-fit:cover;background:var(--line)}
+.hrow>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.hrow b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow small{font-size:12px;color:var(--mute)}
+.hrow button{flex:none;min-height:44px;padding:0 6px;color:var(--mute);font-size:14px}
+.sgroup{margin:0 0 18px}
+.sgroup h2{margin:0 4px 6px;font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.slist{border-radius:14px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.srow{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:6px 14px;text-align:left;border-top:1px solid var(--line);font-size:16px;color:var(--ink);background:none}
+.srow:first-child{border-top:0}
+.srow .sl{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+.srow .sl small{font-size:13px;color:var(--mute)}
+.srow .sv{color:var(--mute);font-size:15px;display:flex;align-items:center;gap:6px}
+.srow select{font:inherit;font-size:15px;color:var(--mute);background:none;border:0;text-align:right;-webkit-appearance:none;appearance:none;padding:8px 0}
+.switch{flex:none;width:51px;height:31px;border-radius:16px;padding:2px;background:var(--line);display:flex;transition:background .2s}
+.switch i{width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .2s}
+.switch[aria-checked=true]{background:var(--acc)}
+.switch[aria-checked=true] i{transform:translateX(20px)}
+.acard{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;margin:0 0 18px;border-radius:14px;background:var(--card);border:1px solid var(--line);text-align:left}
+.acard .avatar{width:44px;height:44px;font-size:18px}
+.acard>span:nth-child(2){flex:1;display:flex;flex-direction:column;gap:2px}
+.acard small{color:var(--mute);font-size:13px}
+.chev{flex:none;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){.switch,.switch i,#pull{transition:none}}
 .v{margin:0 0 22px}
 .open{display:block;width:100%;padding:0;text-align:left}
 .th{position:relative;border-radius:10px;overflow:hidden;background:var(--line)}
@@ -57,7 +143,7 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 #player{position:fixed;top:0;left:0;right:0;height:100dvh;background:#000;z-index:20;display:none;flex-direction:column;overscroll-behavior:none;padding:calc(env(safe-area-inset-top,0px) + 12px) 0 env(safe-area-inset-bottom,0px)}
 #player.on{display:flex}
 #player button{color:#fff}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);background:#222;color:#fff;border:0;border-radius:20px;padding:8px 16px;font:inherit;font-size:14px;max-width:calc(100% - 32px);opacity:0;transition:opacity .2s;pointer-events:none}
+#toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);background:#222;color:#fff;border:0;border-radius:20px;padding:8px 16px;font:inherit;font-size:14px;max-width:calc(100% - 32px);opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1;pointer-events:auto}
 #slot{position:relative;width:100%;aspect-ratio:16/9;background:#000}
 #slot iframe{width:100%;height:100%;border:0;display:block}
@@ -95,9 +181,14 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .add{display:flex;gap:8px;margin:16px 0}
 .add button{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:8px 16px}
-#filters{flex-basis:100%;display:none;gap:8px;overflow-x:auto;padding:10px 0 2px}
-.chip{flex:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;color:var(--ink);background:var(--card)}
+#filters{flex-basis:100%;display:none;gap:8px;overflow-x:auto;padding:0}
+.chip{flex:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;min-height:36px;font-size:14px;color:var(--ink);background:var(--card)}
 .chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
+#filters .chip{background:none;color:var(--ink);font-weight:500}
+#subBody .pill2{width:100%;text-align:left;border-radius:12px;min-height:48px;background:var(--card);margin:0 0 10px}
+#filters .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#filters .kidchip{display:flex;align-items:center;gap:6px}
+#filters .kidchip b{background:var(--acc);color:var(--bg);font-size:12px;border-radius:9px;padding:1px 6px}
 .crow{border-bottom:1px solid var(--line)}
 .crow .row{border-bottom:0}
 .ctags{color:var(--mute);font-size:13px}
@@ -129,7 +220,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #lock .logo{font-size:30px}
 #lock .logo svg{width:44px;height:44px;margin-right:12px}
 #lock .tag{color:var(--mute);font-size:17px;margin-top:-4px}
-#foot{text-align:center;padding:0 0 40px}
+#foot{text-align:center;padding:8px 0 24px}
 #ver{color:var(--mute);font-size:12px;opacity:.8}
 .kdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .kf{display:flex;flex-direction:column;gap:6px;margin:12px 0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
@@ -198,11 +289,29 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 <body>
 <header class="bar">
   <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>
-  <span><button id="refresh" aria-label="Refresh">↻</button><button id="edit">Channels</button><button id="linkBtn">Link</button><button id="helpBtn" aria-label="Help">?</button></span>
+  <button id="linkBtn" class="iconbtn" aria-label="Play a YouTube link"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
+  <div id="mindbar"></div>
   <div id="filters"></div>
+  <div id="pull" aria-hidden="true"></div>
 </header>
 <main id="list"></main>
-<footer id="foot"><button id="ver"></button></footer>
+
+<section id="tabKids" class="tabpage" aria-labelledby="kidsTitle">
+  <div class="pagehead"><h1 id="kidsTitle">Children</h1><button id="addKid" class="headbtn" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add child</button></div>
+  <div id="kids"></div>
+</section>
+
+<section id="tabSet" class="tabpage" aria-labelledby="setTitle">
+  <div class="pagehead"><h1 id="setTitle">Settings</h1></div>
+  <div id="setList"></div>
+  <footer id="foot"><button id="ver"></button></footer>
+</section>
+
+<nav id="tabs" aria-label="Main">
+  <button data-tab="feed" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9v4l3.5-2z" fill="currentColor"/><path d="M8 20h8"/></svg><span>Feed</span></button>
+  <button data-tab="kids" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9.5" r="2.5"/><path d="M3.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5"/><path d="M15 14.2c2.4-.4 4.6 1.2 5.2 4.3"/></svg><span>Children</span><b id="kidBadge" hidden></b></button>
+  <button data-tab="set"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h4"/><path d="M12 17h8"/><circle cx="10" cy="17" r="2"/></svg><span>Settings</span></button>
+</nav>
 
 <div id="player">
   <div class="top"><button id="close" class="pill">Close</button><button id="toggle" class="pill">Mark watched</button></div>
@@ -216,10 +325,11 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
       <button id="safariBtn" class="pill">Open in Safari</button>
     </div>
   </div>
-  <button id="toast"></button>
   <div id="mindUp" hidden><div class="mbox"><h2>That's your time</h2><p id="mindUpText"></p>
     <button id="mindFinish" class="pill">Finish this video</button><button id="mindStop" class="pill">Stop here</button></div></div>
 </div>
+
+<button id="toast"></button>
 
 <div id="mind" class="sheet" role="dialog" aria-modal="true" aria-labelledby="mindTitle"><div class="mbox">
   <h2 id="mindTitle">How long do you want to watch?</h2>
@@ -227,14 +337,18 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div id="mindBtns"></div>
 </div></div>
 
+<div id="sub" class="sheet" role="dialog" aria-modal="true" aria-labelledby="subTitle"><div class="in">
+  <div class="subhead"><button id="subBack" class="backbtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span id="subBackT">Back</span></button><span id="subRight"></span></div>
+  <h1 id="subTitle" class="subtitle"></h1>
+  <div id="subBody"></div>
+</div></div>
+
 <div id="panel"><div class="in">
-  <div class="bar" style="display:flex;justify-content:space-between;align-items:center"><h1>Channels</h1><button id="done">Done</button></div>
+  <div class="subhead"><button id="done" class="backbtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Settings</span></button></div>
+  <h1 class="subtitle">Channels</h1>
   <div class="add"><input id="handle" placeholder="@handle or channel ID (UC…)" autocapitalize="off" autocorrect="off"><button id="addBtn">Add</button></div>
   <div id="msg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <div id="chans"></div>
-  <div id="mindset"></div>
-  <div id="kids"></div>
-  <div id="acct"></div>
 </div></div>
 
 <div id="help"><div class="in">
@@ -251,9 +365,9 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
   <h2>Getting started</h2>
   <ol>
-    <li>Tap <b>Channels</b>, type a channel's @handle (like <b>@smartereveryday</b>) and tap Add.</li>
+    <li>Tap <b>Settings</b> (bottom right), then <b>Channels</b>. Type a channel's @handle (like <b>@smartereveryday</b>) and tap Add.</li>
     <li>If a handle isn't found, paste the channel's ID instead (it starts with <b>UC</b>). On a computer: channel page, About, Share channel, Copy channel ID.</li>
-    <li>Tap <b>Done</b>. The newest videos from all your channels appear, newest first, with Shorts left out.</li>
+    <li>Tap <b>‹ Settings</b>, then <b>Feed</b>. The newest videos from all your channels appear, newest first, with Shorts left out.</li>
     <li>Tap a video to watch it.</li>
   </ol>
 
@@ -264,7 +378,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
     <li><b>Open in Safari</b> (iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
-    <li><b>Accounts and sync</b>: sign in with a username and password (Channels, then Account) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>
+    <li><b>Accounts and sync</b>: sign in with a username and password (Settings, then the account card at the top) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>
     <li><b>PiP</b> (Picture in Picture): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
@@ -273,12 +387,12 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <ul>
     <li>A thin bar on a thumbnail means you're part-way through. The video resumes where you stopped.</li>
     <li>A faded video counts as watched: you finished it (about 90%) or marked it. Opening a video for a few seconds doesn't count.</li>
-    <li><b>↻</b> (top right) fetches the latest straight away. The app also refreshes itself when you come back to it, at most every 10 minutes.</li>
-    <li><b>Mindful watching</b>: turn it on in Channels. When you open GoodTube after an hour away it asks how long you want to watch, then shows only videos that fit. Tap the time-left button to add 5 minutes, start again or end the session. When the time's up you can finish the video or stop.</li>
-    <li><b>Tags</b>: in Channels, tap <b>Edit</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos. Tick <b>Children's channel</b> there to keep a channel out of your feed: its videos appear only under the <b>Children's</b> button, which says how many are new since you last looked.</li>
-    <li><b>Play a link</b>: tap <b>Link</b>, paste any YouTube link (or tap Paste from clipboard) and it plays here with the same speed, ad skip and resume. Recent links are listed there. iPhones don't let web apps become the app that opens YouTube links, so copy the link first, then open GoodTube.</li>
+    <li><b>Refresh</b>: pull the feed down, or tap the GoodTube logo, to fetch the latest straight away. The app also refreshes itself when you come back to it, at most every 10 minutes.</li>
+    <li><b>Mindful watching</b>: turn it on in Settings. When you open GoodTube after an hour away it asks how long you want to watch, then shows only videos that fit. Tap the time-left bar at the top to add 5 minutes, start again or end the session. When the time's up you can finish the video or stop.</li>
+    <li><b>Tags</b>: in Settings, Channels, tap <b>Edit</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos. Tick <b>Children's channel</b> there to keep a channel out of your feed: its videos appear only under the <b>Children's</b> button, which says how many are new since you last looked.</li>
+    <li><b>Play a link</b>: tap the link button (top right), paste any YouTube link (or tap Paste from clipboard) and it plays here with the same speed, ad skip and resume. Recent links are listed there and under Settings. iPhones don't let web apps become the app that opens YouTube links, so copy the link first, then open GoodTube.</li>
     <li><b>Channel pages</b>: tap a channel's picture or name (on a video, or under the video while it plays) to see just that channel's videos. Tap ‹ to go back. It shows the latest videos YouTube lists for that channel, up to about 15.</li>
-    <li><b>Children</b> (accounts only): in Channels, under Children, set a parent PIN and add each child with their channels and daily watch time. Tap <b>Hand this device to…</b> and the device shows only that child's videos, and only ones that fit in the time they have left. When time's up it stops. Taking the device back needs your PIN. The limits are kept on your GoodTube server, so clearing the app's data doesn't get round them. You can also set watching hours, end today early with <b>End now</b>, see each child's <b>History</b> (and hide a video), and answer when a child asks for more time.</li>
+    <li><b>Children</b> (accounts only): open the <b>Children</b> tab, set a parent PIN and add each child with their channels and daily watch time. Tap <b>Hand this device to…</b> and the device shows only that child's videos, and only ones that fit in the time they have left. When time's up it stops. Taking the device back needs your PIN. The limits are kept on your GoodTube server, so clearing the app's data doesn't get round them. Tap ⋯ on a child, or tap the child, to add 15 minutes, end today early with <b>End now</b>, see their <b>History</b> (and hide a video) or change their settings, including watching hours. When a child asks for more time, a number shows on the Children tab and you can answer there.</li>
     <li>If a channel fails, the message names it and gives a reason: <b>no connection</b> is your signal, <b>error 502</b> means YouTube didn't answer for that channel, and <b>error 404</b> means the channel ID is wrong (remove it and add it again).</li>
   </ul>
 
@@ -287,9 +401,9 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <p id="dbg" style="font-size:12px"></p>
   <p id="hoRow" style="font-size:13px">Safari hand-off method (for testing): <select id="hoSel" style="font:inherit;font-size:13px"><option value="open">1. Open window</option><option value="link">2. Link tap</option><option value="same">3. Same window</option><option value="scheme">4. Safari link (default)</option></select></p>
   <ul>
-    <li>Your channels, progress, settings and passcode are stored on <b>this device only</b>. They don't sync between your devices, and other people have their own lists.</li>
+    <li>With just a passcode, your channels, progress and settings are stored on <b>this device only</b>. With an account they sync between your devices. Other people always have their own lists.</li>
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
-    <li><b>Sign out</b> (at the bottom of Channels) makes the app forget the passcode on this device.</li>
+    <li><b>Sign out</b> (Settings, then the account card) makes the app forget you on this device.</li>
   </ul>
 
   <h2>Credits</h2>

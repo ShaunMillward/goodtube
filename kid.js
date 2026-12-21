@@ -7,7 +7,8 @@ import { load, save, isVid, makeSkipper, timeOfDay } from "./shared.js";
 
 const API = "/api";
 const $ = id => document.getElementById(id);
-const COLORS = { green: "#16a34a", blue: "#2563eb", purple: "#7c3aed", orange: "#ea580c", pink: "#db2777", teal: "#0d9488" };
+// Bright versions of the children's colours: dark text stays readable on every one
+const COLORS = { green: "#4ade80", blue: "#60a5fa", purple: "#c084fc", orange: "#fb923c", pink: "#f472b6", teal: "#2dd4bf" };
 const TICK_MS = 30000;
 
 let child = null;              // {name, color, sessions, skip, longest}
@@ -24,6 +25,23 @@ let waitTimer = null;          // checks back with the server while a finished s
 
 const mk = (tag, cls, text, fn) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (fn) e.onclick = fn; return e; };
 const minsText = s => { const m = Math.max(0, Math.ceil(s / 60)); return `${m} minute${m === 1 ? "" : "s"}`; };
+/** Inline SVG from fixed markup only (never from data). */
+const svg = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+const pie = frac => {
+  const a = Math.min(.999, Math.max(.001, frac)) * 2 * Math.PI, x = 20 + 16 * Math.sin(a), y = 20 - 16 * Math.cos(a);
+  return svg(`<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#fff" stroke="#1e293b" stroke-width="3"/><path d="M20 20V4A16 16 0 ${a > Math.PI ? 1 : 0} 1 ${x.toFixed(1)} ${y.toFixed(1)}z" fill="#1e293b"/></svg>`);
+};
+const ring = (left, total) => {
+  const c = 2 * Math.PI * 42, f = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
+  const el = mk("span", "ring");
+  el.append(svg(`<svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="42" fill="none" stroke="#e2e8f0" stroke-width="14"/>${f > 0 ? `<circle cx="52" cy="52" r="42" fill="none" stroke="var(--kid)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 52 52)"/>` : ""}</svg>`),
+    mk("span", "", String(Math.floor(left / 60))));
+  return el;
+};
+const STAR = `<svg class="bob" width="140" height="140" viewBox="0 0 150 150" aria-hidden="true"><path d="M75 10l18 38 42 6-30 29 7 42-37-20-37 20 7-42-30-29 42-6z" fill="#fde047" stroke="#1e293b" stroke-width="5" stroke-linejoin="round"/><circle cx="62" cy="72" r="5" fill="#1e293b"/><circle cx="88" cy="72" r="5" fill="#1e293b"/><path d="M62 88c8 8 18 8 26 0" fill="none" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/></svg>`;
+const MOON = `<svg class="bob" width="130" height="130" viewBox="0 0 130 130" aria-hidden="true"><path d="M86 18a50 50 0 1 0 26 74A42 42 0 0 1 86 18z" fill="#fde68a" stroke="#1e293b" stroke-width="5" stroke-linejoin="round"/><path d="M52 70c5 4 11 4 16 0" fill="none" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/><path d="M46 58h8M66 58h8" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/></svg>`;
+const SUN = `<svg class="deco" style="right:-6px;top:-6px" width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="24" fill="#fde047" stroke="#1e293b" stroke-width="3"/><path d="M48 8v10M48 78v10M8 48h10M78 48h10M20 20l7 7M69 69l7 7M20 76l7-7M69 27l7-7" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/></svg>`;
+const CONFETTI = `<svg class="deco" style="left:0;top:0" width="100%" height="220" viewBox="0 0 390 220" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><rect x="40" y="30" width="14" height="8" rx="2" fill="#f472b6" transform="rotate(-25 47 34)"/><rect x="330" y="40" width="14" height="8" rx="2" fill="#60a5fa" transform="rotate(30 337 44)"/><rect x="70" y="150" width="12" height="7" rx="2" fill="#4ade80" transform="rotate(15 76 153)"/><rect x="315" y="160" width="12" height="7" rx="2" fill="#fb923c" transform="rotate(-40 321 163)"/><circle cx="355" cy="110" r="5" fill="#c084fc"/><circle cx="28" cy="96" r="5" fill="#fde047" stroke="#1e293b" stroke-width="2"/><circle cx="270" cy="22" r="4" fill="#4ade80"/><circle cx="120" cy="16" r="4" fill="#fb923c"/></svg>`;
 const clock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 // ---- Talking to the Worker ----
@@ -41,11 +59,11 @@ function showLeft() {
   // Say "until 7:30pm" when the watching hours, not the daily budget, are what will end today's watching
   const byHours = today && today.closes && today.remaining < today.budget - today.used;
   const why = today && today.reason;
-  $("left").textContent = why === "early" ? `Starts at ${timeOfDay(today.opens)}` : why === "late" ? "Finished for today"
-    : why === "ended" ? "No more today" : budgetLeft >= 1 ? `${minsText(budgetLeft)} left ${byHours ? `(until ${timeOfDay(today.closes)})` : "today"}` : "No time left today";
-  if (sessionLeft > 0 && sessionLeft < budgetLeft) {
-    const s = mk("small", "", `${minsText(sessionLeft)} left in this session`); $("left").append(s);
-  }
+  const mins = s => `${Math.max(0, Math.ceil(s / 60))} min`;
+  $("left").textContent = why === "early" ? `Starts ${timeOfDay(today.opens)}` : why === "late" ? "All done today"
+    : why === "ended" ? "All done today" : budgetLeft >= 1 ? (sessionLeft > 0 && sessionLeft < budgetLeft ? mins(sessionLeft) : `${mins(budgetLeft)} left`) : "All done today";
+  if (sessionLeft > 0 && sessionLeft < budgetLeft) $("left").append(mk("small", "", "this session"));
+  else if (byHours && budgetLeft >= 1 && !why) $("left").append(mk("small", "", `until ${timeOfDay(today.closes)}`));
 }
 
 // ---- Screens ----
@@ -58,11 +76,14 @@ function showPick() {
   const mins = Math.floor(budgetLeft / 60);
   const choices = child.sessions.filter(m => m <= mins);
   const box = mk("div", "big");
-  for (const m of choices) box.append(mk("button", "", `${m} minutes`, () => startSession(m * 60)));
+  choices.forEach((m, i) => { const b = mk("button", "c" + (i % 4), "", () => startSession(m * 60)); b.append(pie(m / Math.max(mins, 1)), document.createTextNode(`${m} minutes`)); box.append(b); });
   if (!choices.includes(mins)) {
-    const b = mk("button", "", `${mins} minutes`, () => startSession(budgetLeft)); b.append(mk("small", "", "all the time left today")); box.append(b);
+    const b = mk("button", "c" + (choices.length % 4), "", () => startSession(budgetLeft)), t = mk("span", "", "All my time");
+    t.append(mk("small", "", `${mins} minute${mins === 1 ? "" : "s"}`)); b.append(pie(1), t); box.append(b);
   }
-  screen(mk("h2", "", "How long do you want to watch?"), box);
+  const card = mk("section", "timecard stk");
+  card.append(ring(budgetLeft, today ? today.budget : budgetLeft), mk("p", "", `minute${mins === 1 ? "" : "s"} of watching left today`));
+  screen(svg(SUN), mk("h1", "hi", `Hi ${child.name}!`), card, mk("h2", "", "How long do you want to watch?"), box);
 }
 
 function startSession(seconds) {
@@ -87,13 +108,20 @@ async function loadList() {
   if (!items.length) return showFinished("nothing");
   const grid = mk("div", "grid");
   for (const v of items) {
-    const b = mk("button", "card", "", () => play(v)), th = mk("div", "th"), img = mk("img");
+    const b = mk("button", "card stk", "", () => play(v)), th = mk("div", "th"), img = mk("img");
     img.src = `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg`; img.alt = ""; img.loading = "lazy";
-    th.append(img, mk("span", "len", v.t ? `${minsText(v.dur - v.t)} left` : minsText(v.dur)));
+    const m = Math.max(1, Math.ceil((v.dur - (v.t || 0)) / 60));
+    th.append(img, mk("span", "len", `${m} min`));
+    if (v.t) th.append(mk("span", "keep", "Keep watching"));
     b.append(th, mk("span", "t", v.title), mk("span", "a", v.author));
+    b.setAttribute("aria-label", `${v.title}, ${m} minute${m === 1 ? "" : "s"}${v.t ? ", keep watching" : ""}`);
     grid.append(b);
   }
-  screen(mk("h2", "", "Pick a video"), mk("p", "note", `These all fit in your ${minsText(fits)}.`), grid);
+  const head = mk("div", "listhead"), back = mk("button", "round", "", showPick);
+  back.setAttribute("aria-label", "Change how long");
+  back.append(svg('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'));
+  head.append(back, mk("h2", "", "Pick a video"));
+  screen(head, mk("p", "note", `These all fit in your ${minsText(fits)}`), grid);
 }
 
 /** Why watching stopped: the server's reason (ended, early, late) if there is one, else the day or the session ran out. */
@@ -102,24 +130,31 @@ const endReason = () => (today && today.reason) || (budgetLeft < 60 ? "day" : "s
 function showFinished(why) {
   sessionLeft = 0; showLeft();
   const box = mk("div", "done");
-  const titles = { day: "That's it for today", nothing: "Nothing else fits", session: "That's your session", ended: "That's it for today", early: "Not yet", late: "Time to rest" };
+  const titles = { day: "That's it for today!", nothing: "Nothing else fits", session: "That's your session!", ended: "That's it for today!", early: "Not yet!", late: "Time to rest" };
   const texts = {
-    day: "You've used today's watch time. See you tomorrow!",
+    day: `Great watching, ${child.name}. See you tomorrow!`,
     nothing: `None of your videos fit in the time left. You have ${minsText(budgetLeft)} left today.`,
     session: `You have ${minsText(budgetLeft)} left today.`,
     ended: "A grown-up has finished watching for today.",
     early: `Videos start at ${timeOfDay(today && today.opens)}.`,
     late: "Videos are back tomorrow. Sleep well!",
   };
-  box.append(mk("h2", "", titles[why] || titles.session), mk("p", "note", texts[why] || texts.session));
+  box.append(svg(why === "late" || why === "early" ? MOON : STAR), mk("h2", "", titles[why] || titles.session), mk("p", "note", texts[why] || texts.session));
+  if ((why === "session" || why === "nothing") && budgetLeft >= 60) box.append(mk("button", "pill", "Choose another session", showPick));
   if (why === "day") box.append(askBlock());
   if (watched.length) {
-    const ul = mk("ul");
-    for (const w of watched) { const m = Math.max(1, Math.round(w.seconds / 60)); ul.append(mk("li", "", `${w.title || "A video"} · ${m} minute${m === 1 ? "" : "s"}`)); }
-    box.append(mk("p", "", "Today you watched:"), ul);
+    const w = mk("section", "watched stk"), tints = ["#86efac", "#fde047", "#f9a8d4", "#93c5fd"];
+    w.append(mk("h3", "", "You watched"));
+    watched.forEach((x, i) => {
+      const m = Math.max(1, Math.round(x.seconds / 60)), row = mk("div"), tick = mk("i");
+      tick.style.background = tints[i % 4];
+      tick.append(svg('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'));
+      row.append(tick, mk("span", "", x.title || "A video"), mk("em", "", `${m} min`));
+      w.append(row);
+    });
+    box.append(w);
   }
-  if ((why === "session" || why === "nothing") && budgetLeft >= 60) box.append(mk("button", "pill", "Choose another session", showPick));
-  screen(box);
+  screen(why === "day" || why === "ended" || why === "session" ? svg(CONFETTI) : document.createTextNode(""), box);
   // Keep checking: a parent may add time, answer a request, or the watching hours may start
   if (why !== "session" && why !== "nothing") startWaiting(ask && ask.status === "open" ? 15000 : 60000);
 }
@@ -139,7 +174,7 @@ function askBlock() {
         box.append(mk("p", "note", r.status === 429 ? "You've asked enough times today." : "You can't ask right now."));
       } catch (e) { if (e.message !== "not a child session") box.append(mk("p", "err", "Couldn't send that. Try again.")); }
     });
-    box.append(b);
+    box.append(b, mk("p", "note", "A grown-up will say yes or not today"));
   }
   return box;
 }

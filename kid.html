@@ -9,42 +9,76 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GoodTube">
-<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14181f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dff3ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16213a" media="(prefers-color-scheme: dark)">
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;--kid:#16a34a;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4}}
+@font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url(fonts/fredoka-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Fredoka;font-weight:700;font-display:swap;src:url(fonts/fredoka-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Nunito;font-weight:700;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format("woff2")}
+/* A bright, sticker-like look for children: chunky outlines, offset shadows, rounded type. --kid is the child's colour. */
+:root{--bg:#dff3ff;--card:#fff;--ink:#1e293b;--mute:#475569;--ol:#1e293b;--kid:#fb923c;--y:#fde047;--g:#86efac;--p:#f9a8d4;--b:#93c5fd;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#16213a;--card:#22305a;--ink:#f8fafc;--mute:#cbd5e1;--ol:#0b1224}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif}
-body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:700 17px/1.4 Nunito,system-ui,sans-serif}
+body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);min-height:100vh}
+h1,h2,.fun{font-family:Fredoka,Nunito,system-ui,sans-serif;font-weight:700;letter-spacing:-.2px}
 button{font:inherit;color:inherit;background:none;border:0;padding:10px;cursor:pointer;min-height:44px}
-button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;max-width:900px;margin:0 auto}
-.who{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
-.dot{width:36px;height:36px;border-radius:50%;background:var(--kid);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
-.left{font-weight:700;color:var(--kid);text-align:right}
-.left small{display:block;font-weight:400;color:var(--mute);font-size:14px}
-main{max-width:900px;margin:0 auto;padding:0 16px 96px}
-h2{font-size:24px;margin:16px 0 8px}
-.note{color:var(--mute)}
-.big{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:16px 0}
-.big button{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px 12px;font-size:22px;font-weight:700}
-.big button small{display:block;font-size:14px;font-weight:400;color:var(--mute)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:12px}
-.card{display:block;width:100%;padding:0;text-align:left}
-.th{position:relative;border-radius:12px;overflow:hidden;background:var(--line)}
+button:focus-visible,a:focus-visible{outline:4px solid #2563eb;outline-offset:3px}
+.stk{background:var(--card);border:3px solid var(--ol);border-radius:24px;box-shadow:0 5px 0 var(--ol)}
+.stk:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ol)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 6px;max-width:900px;margin:0 auto}
+.who{display:flex;align-items:center;gap:12px;font-family:Fredoka,sans-serif;font-size:22px}
+.dot{width:48px;height:48px;border-radius:50%;background:var(--kid);color:#1e293b;border:3px solid var(--ol);box-shadow:0 3px 0 var(--ol);display:inline-flex;align-items:center;justify-content:center;font-family:Fredoka,sans-serif;font-size:24px}
+.left{font-family:Fredoka,sans-serif;font-size:18px;text-align:right;background:var(--kid);color:#1e293b;border:3px solid var(--ol);border-radius:22px;padding:6px 14px;display:flex;flex-direction:column;align-items:flex-end;line-height:1.15}
+.left small{font-family:Nunito,sans-serif;font-size:13px;font-weight:800;opacity:.85}
+main{position:relative;max-width:900px;margin:0 auto;padding:8px 20px 110px}
+h2{font-size:28px;margin:18px 0 8px;line-height:1.15}
+.note{color:var(--mute);margin:4px 0}
+.hi{font-size:44px;margin:6px 0 14px}
+.timecard{display:flex;align-items:center;gap:18px;padding:16px 18px;margin:0 0 8px;border-radius:28px}
+.timecard p{margin:0;font-family:Fredoka,sans-serif;font-size:23px;line-height:1.15}
+.ring{position:relative;flex:none;width:104px;height:104px}
+.ring span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:Fredoka,sans-serif;font-size:34px}
+.big{display:flex;flex-direction:column;gap:14px;margin:14px 0}
+.big button{display:flex;align-items:center;gap:14px;min-height:74px;padding:0 18px;border-radius:22px;border:3px solid var(--ol);box-shadow:0 5px 0 var(--ol);color:#1e293b;font-family:Fredoka,sans-serif;font-size:24px;text-align:left}
+.big button:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ol)}
+.big button small{display:block;font-family:Nunito,sans-serif;font-size:14px;font-weight:800;opacity:.8}
+.big button svg{flex:none}
+.c0{background:var(--y)}.c1{background:var(--g)}.c2{background:var(--p)}.c3{background:var(--b)}
+.deco{position:absolute;pointer-events:none}
+.listhead{display:flex;align-items:center;gap:12px;margin:8px 0 2px}
+.listhead h2{margin:0;flex:1}
+.round{width:48px;height:48px;flex:none;border-radius:24px;border:3px solid var(--ol);background:var(--card);box-shadow:0 3px 0 var(--ol);display:flex;align-items:center;justify-content:center;padding:0;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:22px;margin-top:14px}
+.card{display:flex;flex-direction:column;width:100%;padding:0;text-align:left;overflow:hidden}
+.card:nth-child(4n+2){transform:rotate(.6deg)}.card:nth-child(4n+3){transform:rotate(-.6deg)}
+.th{position:relative;background:var(--b);border-bottom:3px solid var(--ol)}
 .th img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
-.len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);color:#fff;border-radius:6px;padding:2px 8px;font-size:14px;font-weight:600}
-.card .t{display:block;font-weight:600;margin-top:8px}
-.card .a{display:block;color:var(--mute);font-size:14px}
-.pill{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px 18px;font-weight:600;color:var(--acc)}
-.done{text-align:center;padding:40px 0}
-.done h2{font-size:30px}
-.done ul{list-style:none;padding:0;color:var(--mute);margin:16px 0}
+.len,.keep{position:absolute;top:10px;padding:2px 10px;border-radius:14px;border:3px solid var(--ol);font-family:Fredoka,sans-serif;font-size:16px;color:#1e293b}
+.len{right:10px;background:var(--y)}.keep{left:10px;background:var(--g)}
+.card .t{display:block;font-family:Fredoka,sans-serif;font-size:20px;line-height:1.2;padding:12px 16px 2px}
+.card .a{display:block;color:var(--mute);font-size:14px;padding:0 16px 14px}
+.pill{display:inline-flex;align-items:center;justify-content:center;min-height:60px;padding:0 22px;border-radius:22px;border:3px solid var(--ol);box-shadow:0 5px 0 var(--ol);background:var(--kid);color:#1e293b;font-family:Fredoka,sans-serif;font-size:21px}
+.pill.soft{background:var(--card);color:var(--ink)}
+.done{position:relative;text-align:center;padding:10px 0 20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.done h2{font-size:38px;margin:0}
+.done .note{font-size:18px;margin:0}
+.done .pill{width:100%;max-width:420px}
+.watched{width:100%;max-width:420px;text-align:left;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.watched h3{margin:0;font-family:Fredoka,sans-serif;font-size:20px}
+.watched div{display:flex;align-items:center;gap:12px}
+.watched i{flex:none;width:34px;height:34px;border-radius:17px;border:3px solid var(--ol);display:flex;align-items:center;justify-content:center}
+.watched span{flex:1}.watched em{font-style:normal;font-family:Fredoka,sans-serif;color:var(--mute)}
+.ask{width:100%;max-width:420px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.bob{animation:bob 3s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+@media (prefers-reduced-motion:reduce){.bob{animation:none}.stk:active,.big button:active{transform:none}}
 .err{color:#b42318;padding:12px 0}
-.foot{position:fixed;left:0;right:0;bottom:0;padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;justify-content:flex-end;background:linear-gradient(transparent,var(--bg) 40%)}
-.foot button{color:var(--mute);font-size:14px}
+@media(prefers-color-scheme:dark){.err{color:#fca5a5}}
+.foot{position:fixed;left:0;right:0;bottom:0;padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;justify-content:flex-start;pointer-events:none}
+.foot button{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:22px;border:2px solid var(--mute);background:color-mix(in srgb,var(--bg) 75%,transparent);color:var(--mute);font-size:14px;font-weight:800}
 #player{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
 #player.on{display:flex}
 #stage{position:relative;width:100%;flex:1;display:flex;align-items:center;justify-content:center;background:#000}
@@ -55,16 +89,21 @@ h2{font-size:24px;margin:16px 0 8px}
    them and leave the big play button in the middle free to tap */
 .guard{position:absolute;left:0;right:0;height:24%;z-index:1}
 .guard.t{top:0}.guard.b{bottom:0}
-.ctl{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);background:#000;color:#fff;flex-wrap:wrap}
-.ctl button{color:#fff;font-weight:600;min-width:64px;border:1px solid #333;border-radius:12px}
-.ctl .tl{color:#9ca3af;font-size:14px;min-width:120px;text-align:center}
-#notice{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 16px);background:#f59e0b;color:#000;border-radius:20px;padding:10px 18px;font-weight:600;z-index:30;display:none;max-width:calc(100% - 32px);text-align:center}
+.ctl{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 14px);background:#000;color:#fff;flex-wrap:wrap}
+.ctl button{display:flex;align-items:center;gap:6px;color:#1e293b;font-family:Fredoka,sans-serif;font-size:18px;min-width:56px;min-height:52px;padding:0 16px;border-radius:26px;border:3px solid #000;background:#e2e8f0;box-shadow:0 4px 0 #475569}
+.ctl #pp{background:var(--y);min-width:120px;justify-content:center}
+.ctl #close{background:var(--kid)}
+.ctl #cc[aria-pressed=true]{background:var(--g)}
+.ctl .tl{color:#e2e8f0;font-family:Fredoka,sans-serif;font-size:18px;min-width:110px;text-align:center}
+#notice{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 16px);background:var(--y);color:#1e293b;border:3px solid #1e293b;border-radius:22px;padding:10px 18px;font-weight:800;z-index:30;display:none;max-width:calc(100% - 32px);text-align:center}
 #notice.on{display:block}
 #pin{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;align-items:center;justify-content:center;padding:24px}
 #pin.on{display:flex}
 #pin .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
-#pin input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
-#pinOk{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600}
+#pin h1{margin:0;font-size:30px}
+#pin input{font:inherit;color:var(--ink);background:var(--card);border:3px solid var(--ol);border-radius:16px;padding:14px;font-size:22px;letter-spacing:4px;text-align:center}
+#pinOk{min-height:56px;border-radius:18px;border:3px solid var(--ol);box-shadow:0 4px 0 var(--ol);background:var(--g);color:#1e293b;font-family:Fredoka,sans-serif;font-size:20px}
+#usePw,#pinCancel{color:var(--mute)}
 @media (orientation:landscape) and (max-height:500px){header,.foot{display:none}.ctl{padding-top:4px;padding-bottom:4px}}
 </style>
 </head>
@@ -74,15 +113,15 @@ h2{font-size:24px;margin:16px 0 8px}
   <div class="left" id="left" role="status" aria-live="polite"></div>
 </header>
 <main id="main"><p class="note">Loading…</p></main>
-<div class="foot"><button id="parent">Parent</button></div>
+<div class="foot"><button id="parent"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Grown-ups</button></div>
 
 <div id="player" role="dialog" aria-label="Video">
   <div id="stage"><div id="slot"><div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div></div><div id="shield" aria-hidden="true"></div></div>
   <div class="ctl">
     <button id="pp">Pause</button>
-    <button id="back10" aria-label="Back 10 seconds">↺ 10s</button>
-    <button id="cc" aria-pressed="false">CC</button>
-    <button id="fs">Full screen</button>
+    <button id="back10" aria-label="Back 10 seconds"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>10</button>
+    <button id="cc" aria-pressed="false" aria-label="Subtitles">CC</button>
+    <button id="fs" aria-label="Full screen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <span class="tl" id="tl"></span>
     <button id="close">Done</button>
   </div>
@@ -90,7 +129,8 @@ h2{font-size:24px;margin:16px 0 8px}
 <div id="notice" role="status" aria-live="assertive"></div>
 
 <div id="pin" role="dialog" aria-labelledby="pinTitle"><div class="in">
-  <h1 id="pinTitle">Parent PIN</h1>
+  <h1 id="pinTitle">Grown-ups only</h1>
+  <p class="note" style="margin:0">Enter the parent PIN to take the device back.</p>
   <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
   <input id="pwIn" type="password" autocomplete="current-password" placeholder="Account password" hidden>
   <button id="pinOk">Take the device back</button>
