@@ -61,8 +61,16 @@ addEventListener("pagehide", () => saveProgress(true));
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(true); });
 
 // ---- Player (YouTube IFrame API, with YouTube's own full-screen button so Safari offers Picture in Picture) ----
+// The page only plays with a valid hand-off token from the GoodTube app, so it can't be used as an open player.
+async function tokenOk() {
+  if (!token) return false;
+  try { return (await fetch("/api/progress", { headers: { "Authorization": "Bearer " + token } })).ok; } catch { return false; }
+}
 if (!isVid(id)) {
   $("slot").outerHTML = '<div class="err">That video link is missing or not valid.</div>';
+} else if (!(await tokenOk())) {
+  $("slot").outerHTML = '<div class="err">Open videos from the GoodTube app: this link has expired or isn\'t valid.</div>';
+  for (const el of document.querySelectorAll("main > :not(.err)")) el.style.display = "none";
 } else {
   skipper.load(id);
   const tq = Number(q.get("t"));

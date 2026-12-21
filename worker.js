@@ -7,6 +7,8 @@
 //   WATCH_URL   (optional) full address of watch.html if you host it somewhere other than the app's own
 //               address. Normally leave it unset: the iPhone "Open in Safari" button uses /watch.html.
 //
+//   YT_API_KEY  (Secret, needed for children's profiles) YouTube Data API key, used to look up video lengths.
+//   TIMEZONE    (optional) the household's time zone for "today" in children's budgets. Default Europe/London.
 //   PBKDF2_ITERATIONS (optional) password hashing work factor. Default 20000 keeps sign-in (and password changes, which hash twice) inside the free plan's 10ms CPU
 //               limit; raise it (max 100000) on Workers Paid. Existing passwords are upgraded at next sign-in.
 //
@@ -20,7 +22,7 @@
 //              Creating an account needs a valid passcode, so passcodes work as invites.
 //
 // Routes (all under /api; "any" = passcode or account, "acct" = account only):
-//   GET  /api/config            public   {"liveHost","watchUrl","sync","accounts"}
+//   GET  /api/config            public   {"liveHost","watchUrl","sync","accounts","kids"}
 //   GET  /api/check             any      "ok" if the passcode or session is valid
 //   GET  /api/feed?id=UC...     any      channel's long-form videos feed (XML)
 //   GET  /api/resolve?handle=@n any      {"id","name","avatar"}
@@ -34,20 +36,36 @@
 //   POST /api/account/delete    acct     {"password"} deletes the account and all its data
 //   GET  /api/sync?since=MS     acct     {"now","more","items":[{v,t,d,seen,u}],"kv":[{k,v,u}]}
 //   POST /api/sync              acct     {"items":[{v,t,d,seen}],"kv":[{k,v}]}
-//   POST /api/handoff           acct     {"v"} -> {"token","exp"}   short-lived token for watch.html
+//   POST /api/handoff           any      {"v"} -> {"token","exp"}   short-lived token watch.html needs to play
 //   POST /api/progress          token    {"t","d","seen"}  (Authorization: Bearer <token>)
 //   GET  /api/progress          token    {"t","d","seen"} for the token's video
+//
+// Children's profiles (src/kids.js). "parent" = account session; "child" = a device handed to a child:
+//   GET  /api/profiles                     parent  {"ready","hasPin","pinLocked","children":[{id,name,settings,channels,today}]}
+//   POST /api/profiles                     parent  {"name","settings","channels"} -> {"id"}
+//   POST /api/profiles/<id>                parent  update name, settings, channels
+//   POST /api/profiles/<id>/delete         parent  delete the profile and its history
+//   POST /api/profiles/<id>/extra          parent  {"minutes"} extra time today
+//   POST /api/profiles/<id>/handover       parent  this device becomes the child's (needs a parent PIN)
+//   POST /api/pin                          parent  {"password","pin"} set the parent PIN
+//   GET  /api/kid/state                    child   name, settings, today's budget and what was watched
+//   GET  /api/kid/videos?fits=SECONDS      child   up to 12 videos that fit
+//   POST /api/kid/tick                     child   {"v","played","pos","dur"} every 30s of playing
+//   POST /api/kid/exit                     child   {"pin"} or {"password"} -> the device is the parent's again
+// A child's device can call only /check, /me and /kid/*.
 // Everything else is served from the static files (wrangler.jsonc: assets).
 
 import { BadRequest, CHANNEL_RE, DUMMY_HASH, DUMMY_SALT, HANDLE_RE, KV_UPSERT, MAX_PASSWORD, MAX_SYNC_ITEMS, MIN_PASSWORD, SEC_HEADERS, USERNAME_RE, VIDEO_RE, checkPasscode, cleanItem, cleanKv, ensureSchema, hashPassword, ip, iterations, json, limited, log, makeToken, randomHex, readBody, readToken, saveItems, sessionCookie, sessionUser, startSession, text, verifyPassword } from "./src/core.js";
-import { FEED_CACHE, FEED_HEADERS, dropEntries, feedUrl, scrape, upstream } from "./src/youtube.js";
+import { scrape, upstream } from "./src/youtube.js";
+import { fetchChannelFeed, parseFeedEntries, storeFeed } from "./src/videos.js";
+import { handleParentKids, handleChild, deleteChildrenStatements } from "./src/kids.js";
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);   // safety net
     try {
-      return await handleApi(request, env, url);
+      return await handleApi(request, env, url, ctx);
     } catch (e) {
       if (e instanceof BadRequest || e instanceof SyntaxError) return json({ error: "bad request" }, 400);
       log("api_error", { path: url.pathname, error: String(e && e.message || e).slice(0, 200) });
@@ -56,22 +74,24 @@ export default {
   },
 };
 
-async function handleApi(request, env, url) {
+const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/exit"];
+const POST_RE = /^\/profiles(\/[0-9a-f]{32}(\/(handover|extra|delete))?)?$/;
+
+async function handleApi(request, env, url, ctx) {
   const route = url.pathname.slice(4);   // "/api/feed" -> "/feed"
   const method = request.method;
-  const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete"];
-  if (!(method === "GET" || method === "HEAD" || (method === "POST" && POSTS.includes(route)))) {
+  if (!(method === "GET" || method === "HEAD" || (method === "POST" && (POSTS.includes(route) || POST_RE.test(route))))) {
     return text("method not allowed", 405);
   }
 
   if (route === "/config") {
-    return json({ liveHost: env.LIVE_HOST || "", watchUrl: env.WATCH_URL || "", sync: !!env.DB, accounts: !!env.DB });
+    return json({ liveHost: env.LIVE_HOST || "", watchUrl: env.WATCH_URL || "", sync: !!env.DB, accounts: !!env.DB, kids: !!(env.DB && env.YT_API_KEY) });
   }
 
   // Rate limits run BEFORE any credential check, so guessing is capped whatever the outcome.
   // Routes that check a password or passcode directly get a much tighter limit than everyday feed loading.
   const who = ip(request);
-  const LOGIN_ROUTES = ["/check", "/signup", "/login", "/password", "/account/delete"];
+  const LOGIN_ROUTES = ["/check", "/signup", "/login", "/password", "/account/delete", "/pin", "/kid/exit"];
   const strict = LOGIN_ROUTES.includes(route);
   if (await limited(strict ? env.LOGIN_LIMIT : env.API_LIMIT, `${strict ? "login" : "api"}:${who}`)) {
     log("rate_limited", { route });
@@ -83,6 +103,8 @@ async function handleApi(request, env, url) {
     if (!env.DB) return json({ error: "sync off" }, 501);
     const tok = await readToken(env, (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""));
     if (!tok) return text("unauthorised", 401);
+    // A passcode user's token lets the page play the video, but there's no account to save progress to
+    if (tok.user === "pc") return json(method === "POST" ? { ok: true, saved: false } : {});
     await ensureSchema(env.DB);
     if (!(await env.DB.prepare("SELECT 1 AS ok FROM users WHERE id = ?1").bind(tok.user).first())) return text("unauthorised", 401);
     if (method === "POST") {
@@ -138,7 +160,9 @@ async function handleApi(request, env, url) {
     log("auth_failed", { route });
     return text("unauthorised", 401);
   }
-  const res = await handleAuthed(request, env, url, route, method, account);
+  const res = account && account.child
+    ? await handleChild(request, env, url, route, method, account)   // a child's device: only its own routes
+    : await handleAuthed(request, env, url, route, method, account, ctx);
   if (account && account.refresh && !res.headers.has("Set-Cookie")) {
     const r = new Response(res.body, res);
     r.headers.set("Set-Cookie", account.refresh);
@@ -149,34 +173,25 @@ async function handleApi(request, env, url) {
 
 const accountOnly = () => json({ error: "account required" }, 403);
 
-async function handleAuthed(request, env, url, route, method, account) {
+async function handleAuthed(request, env, url, route, method, account, ctx) {
   if (route === "/check") return text("ok");
+
+  if (route.startsWith("/profiles") || route === "/pin") {
+    if (!account) return accountOnly();
+    return (await handleParentKids(request, env, route, method, account)) || json({ error: "not found" }, 404);
+  }
+  if (route.startsWith("/kid/")) return json({ error: "for children's devices" }, 403);
 
   if (route === "/feed") {
     const id = url.searchParams.get("id") || "";
     if (!CHANNEL_RE.test(id)) return text("bad id", 400);
-    const codes = [];
-    // 1. the channel's long-form uploads playlist (UULF...) already leaves Shorts out
-    try {
-      const res = await upstream(feedUrl(`playlist_id=UULF${id.slice(2)}`), { headers: FEED_HEADERS, cf: FEED_CACHE });
-      if (res.ok) return new Response(res.body, { headers: { ...SEC_HEADERS, "Content-Type": "application/xml; charset=utf-8" } });
-      codes.push(res.status);
-    } catch { codes.push("net"); }
-    // 2. fallback: the full channel feed, minus anything in the channel's Shorts playlist (UUSH...)
-    if (!codes.some(c => c === 429 || c >= 500)) {   // YouTube is struggling: don't ask again
-      try {
-        const [all, shorts] = await Promise.all([
-          upstream(feedUrl(`channel_id=${id}`), { headers: FEED_HEADERS, cf: FEED_CACHE }),
-          upstream(feedUrl(`playlist_id=UUSH${id.slice(2)}`), { headers: FEED_HEADERS, cf: FEED_CACHE }).catch(() => null),
-        ]);
-        if (all.ok) {
-          const shortIds = shorts && shorts.ok ? new Set((await shorts.text()).match(/(?<=<yt:videoId>)[\w-]{11}(?=<\/yt:videoId>)/g) || []) : new Set();
-          return new Response(dropEntries(await all.text(), shortIds), { headers: { ...SEC_HEADERS, "Content-Type": "application/xml; charset=utf-8" } });
-        }
-        codes.push(all.status);
-      } catch { codes.push("net"); }
+    const feed = await fetchChannelFeed(id);
+    if (!feed.xml) return text(`upstream failed: ${[...new Set(feed.codes)].join(",")}`, 502);
+    // Keep the shared video store fresh for children's lists, without delaying this response
+    if (env.DB && ctx && ctx.waitUntil) {
+      ctx.waitUntil(ensureSchema(env.DB).then(() => storeFeed(env.DB, id, parseFeedEntries(feed.xml))).catch(e => log("store_feed_error", { error: String(e.message).slice(0, 100) })));
     }
-    return text(`upstream failed: ${[...new Set(codes)].join(",")}`, 502);
+    return new Response(feed.xml, { headers: { ...SEC_HEADERS, "Content-Type": "application/xml; charset=utf-8" } });
   }
 
   if (route === "/resolve") {
@@ -184,6 +199,7 @@ async function handleAuthed(request, env, url, route, method, account) {
     if (!HANDLE_RE.test(handle)) return json({ error: "bad handle" }, 400);
     if (!handle.startsWith("@")) handle = "@" + handle;
     const d = await scrape(handle);   // HANDLE_RE allows only [@\w.-], so no encoding is needed
+    if (d.failed) return json({ error: "upstream" }, 502);
     if (!d.id) return json({ error: "not found" }, 404);
     return json({ id: d.id, name: d.name || handle, avatar: d.avatar });
   }
@@ -192,6 +208,7 @@ async function handleAuthed(request, env, url, route, method, account) {
     const id = url.searchParams.get("id") || "";
     if (!CHANNEL_RE.test(id)) return json({ error: "bad id" }, 400);
     const d = await scrape(`channel/${id}`);
+    if (d.failed) return json({ error: "upstream" }, 502);
     if (!d.name) return json({ error: "not found" }, 404);
     return json({ id, name: d.name, avatar: d.avatar });
   }
@@ -231,7 +248,8 @@ async function handleAuthed(request, env, url, route, method, account) {
       ]);
       return json({ ok: true });
     }
-    await env.DB.batch(["progress", "kv"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user = ?1`).bind(account.id))
+    await env.DB.batch((await deleteChildrenStatements(env.DB, account.id))
+      .concat(["progress", "kv"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user = ?1`).bind(account.id)))
       .concat([env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(account.id),
         env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(account.id)]));
     log("account_deleted");
@@ -239,10 +257,10 @@ async function handleAuthed(request, env, url, route, method, account) {
   }
 
   if (route === "/handoff") {
-    if (!account) return accountOnly();
+    // Accounts get a token that saves progress; passcode users get one that only lets the page play
     const body = await readBody(request, 256);
     if (!VIDEO_RE.test((body && body.v) || "")) return json({ error: "bad id" }, 400);
-    return json(await makeToken(env, account.id, body.v));
+    return json(await makeToken(env, account ? account.id : "pc", body.v));
   }
 
   if (route === "/sync") {

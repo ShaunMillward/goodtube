@@ -1,11 +1,14 @@
 import { load, save, isVid, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv } from "./shared.js";
 
-const VERSION = "2.4";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Accounts";
+const VERSION = "2.5";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Children's profiles";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
 const $ = id => document.getElementById(id);
+// A device handed to a child runs kid.html instead; nothing below starts on it (see the end of this file)
+const CHILD_DEVICE = load("child", null);
+if (CHILD_DEVICE) location.replace("/kid.html");
 
 // ---- Signing in ----
 // Two ways in: a passcode (sent with each request; progress stays on this device) or an account
@@ -101,7 +104,7 @@ function signedIn(username) {
   syncOn = !!cfg.sync;
   $("lockmsg").textContent = ""; $("lock").classList.remove("on");
   toast(`Signed in as ${username}`);
-  if ($("panel").classList.contains("on")) { renderChannels(); renderAccount(); }
+  if ($("panel").classList.contains("on")) { renderChannels(); renderChildren(true); renderAccount(); }
   pullSync().then(() => refresh());
   openPending();
 }
@@ -118,13 +121,13 @@ async function signOutAccount({ all = false, quiet = false } = {}) {
   if (!quiet) { $("panel").classList.remove("on"); render(); showLock("Signed out. Your channels and progress are kept in your account.", "login"); }
 }
 
-// ---- Account panel (inside Channels, so kids mode's PIN guards it) ----
+// ---- Account panel (inside Channels) ----
 function renderAccount() {
   const box = $("acct"); box.textContent = "";
   const msg = mkEl("div", "err"); msg.style.cssText = "padding:0 0 8px;text-align:left";
   if (account) {
     box.append(mkEl("h2", "", "Account"),
-      mkEl("p", "note", `Signed in as ${account.username}. Your channels, tags, links, progress and speed sync to every device you sign in on. Kids mode and its PIN stay on each device.`));
+      mkEl("p", "note", `Signed in as ${account.username}. Your channels, tags, links, progress and speed sync to every device you sign in on.`));
     const pwRow = mkEl("div", "add"), cur = mkEl("input"), nw = mkEl("input");
     cur.type = nw.type = "password"; cur.placeholder = "Current password"; nw.placeholder = "New password (12+ characters)";
     cur.autocomplete = "current-password"; nw.autocomplete = "new-password";
@@ -167,7 +170,7 @@ function renderAccount() {
 
 let lastOk = load("lastOk", 0), chCache = load("chCache", {});
 const stale = () => !videos.length || Date.now() - lastOk > 600000;
-let filter = load("filter", ""), chan = null, feedY = 0, kid = load("kid", false);
+let filter = load("filter", ""), chan = null, feedY = 0;
 let editing = null;
 let channels = load("channels", []);   // [{id, name}]
 let seen = load("seen", {});           // {videoId: time marked}  finished or marked watched (older versions stored 1)
@@ -191,7 +194,7 @@ let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; render(); });
 addEventListener("appinstalled", () => { save("tipDone", true); installEvt = null; render(); });
 const mkEl = (tag, cls, text, fn) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (fn) e.onclick = fn; return e; };
-const visible = () => kid ? channels.filter(c => c.kids) : channels;
+const visible = () => channels;
 // Channels are matched by id. Only links played before the channel was known fall back to the name.
 const chOf = v => (v.cid ? channels.find(c => c.id === v.cid) : channels.find(c => c.name === v.author));
 const allTags = () => [...new Set(visible().flatMap(c => c.tags || []))].sort((a, b) => a.localeCompare(b));
@@ -248,7 +251,6 @@ function render(error) {
   }
   if (error) el.append(mkEl("div", "err", error));
   if (!channels.length) { el.append(mkEl("div", "empty", "Welcome to GoodTube. Tap Channels to add a channel by its @handle, or tap ? for a quick guide.")); return; }
-  if (kid && !visible().length) { el.append(mkEl("div", "empty", "No channels are approved for kids mode yet. A parent can approve some under Parent, then Tags.")); return; }
   const cur = chan && channels.find(c => c.id === chan);
   let shown = videos.filter(v => visible().includes(chOf(v)));
   if (cur) {
@@ -469,14 +471,15 @@ function launch(url) {   // different ways of asking iOS to leave the home-scree
 }
 $("hoSel").value = handoff;
 $("hoSel").onchange = () => { handoff = $("hoSel").value; save("handoff", handoff); };
-const showSafari = () => { $("hoRow").style.display = isIOS() && isStandalone() ? "" : "none"; $("safariBtn").style.display = isIOS() && isStandalone() && !kid ? "" : "none"; };
-// A hand-off token lets the Safari page save progress for this one video without knowing the passcode.
-// It is fetched when the video opens, because iOS only lets the button leave the app straight from the tap.
+const showSafari = () => { $("hoRow").style.display = isIOS() && isStandalone() ? "" : "none"; $("safariBtn").style.display = isIOS() && isStandalone() ? "" : "none"; };
+// The Safari page only plays with a hand-off token. An account's token also lets it save progress for this one
+// video; a passcode's only lets it play. It is fetched when the video opens, because iOS only lets the button
+// leave the app straight from the tap.
 const handoffTokens = {};
 async function prefetchHandoff(id) {
-  if (!syncOn || !account || !isIOS() || !isStandalone() || kid || handoffTokens[id]) return;
+  if (!authed() || !isIOS() || !isStandalone() || handoffTokens[id]) return;
   try {
-    const r = await postJson("/handoff", { v: id });
+    const r = await fetch(`${API}/handoff`, { method: "POST", headers: { "Content-Type": "application/json", ...(pass ? { "X-Passcode": pass } : {}) }, body: JSON.stringify({ v: id }) });
     if (r.ok) handoffTokens[id] = (await r.json()).token;
   } catch { /* no token: Safari keeps its progress to itself, as before */ }
 }
@@ -612,46 +615,168 @@ async function backfill() {
   if (changed) { save("channels", channels); noteLocal(); render(); if (renamed) { chCache = {}; save("chCache", chCache); refresh(); } }
 }
 
-const enc = new TextEncoder();
-const hashPin = async (pin, salt) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(salt + ":" + pin)))].map(b => b.toString(16).padStart(2, "0")).join("");
-let pinRes = null, pinFails = 0, pinWait = 0;
-function askPin(title) {
-  return new Promise(res => { pinRes = res; $("pinTitle").textContent = title || "Parent PIN"; $("pinmsg").textContent = ""; $("pinIn").value = ""; $("pin").classList.add("on"); $("pinIn").focus(); });
-}
-$("pinOk").onclick = async () => {
-  if (Date.now() < pinWait) { $("pinmsg").textContent = "Too many tries. Wait a moment."; return; }
-  const d = load("pinData", null);
-  // Fail closed: with no PIN on record nothing unlocks (clearing the site's data resets kids mode)
-  if (!d) { $("pinmsg").textContent = "No parent PIN is set on this device. Clear GoodTube's website data to reset kids mode."; return; }
-  if ((await hashPin($("pinIn").value, d.salt)) !== d.hash) {
-    if (++pinFails >= 5) { pinFails = 0; pinWait = Date.now() + 30000; }
-    $("pinmsg").textContent = "Wrong PIN."; $("pinIn").value = ""; return;
-  }
-  pinFails = 0; $("pin").classList.remove("on"); pinRes(true);
-};
-$("pinCancel").onclick = () => { $("pin").classList.remove("on"); pinRes(false); };
-const applyKidUi = () => { $("edit").textContent = kid ? "Parent" : "Channels"; $("linkBtn").style.display = kid ? "none" : ""; showSafari(); };
-function renderKids() {
+// ---- Children's profiles (in the Channels panel). Stored and enforced by the Worker: see src/kids.js ----
+const KID_COLORS = { green: "#16a34a", blue: "#2563eb", purple: "#7c3aed", orange: "#ea580c", pink: "#db2777", teal: "#0d9488" };
+const SESSION_CHOICES = [10, 15, 20, 30, 45, 60], LONGEST_CHOICES = [10, 15, 20, 25, 30, 45, 60];
+let kidsData = null, kidEdit = null;   // kidEdit: the profile id being edited, "new", or null
+const errLine = () => { const m = mkEl("div", "err"); m.style.cssText = "padding:0 0 8px;text-align:left"; return m; };
+const kidApi = (path, body) => (body === undefined ? fetch(`${API}${path}`) : postJson(path, body));
+
+async function renderChildren(reload) {
   const box = $("kids"); box.textContent = "";
-  box.append(mkEl("h2", "", "Kids mode"), mkEl("p", "note", "Locks GoodTube to channels you approve. Tap Tags on a channel, then Approve for kids. Leaving kids mode or changing channels needs your PIN."));
-  const msg = mkEl("div", "err"); msg.style.cssText = "padding:0 0 8px;text-align:left";
-  if (!load("pinData", null)) {
-    const row = mkEl("div", "add"), inp = mkEl("input"); inp.type = "password"; inp.inputMode = "numeric"; inp.maxLength = 8; inp.placeholder = "Choose a PIN (4 to 8 digits)";
-    row.append(inp, mkEl("button", "", "Save PIN", async () => {
-      if (!/^\d{4,8}$/.test(inp.value)) { msg.textContent = "Use 4 to 8 digits."; return; }
-      const salt = crypto.randomUUID(); save("pinData", { salt, hash: await hashPin(inp.value, salt) }); renderKids();
-    }));
-    box.append(row, msg); return;
+  box.append(mkEl("h2", "", "Children"));
+  if (!account) {
+    box.append(mkEl("p", "note", cfg.accounts ? "Children's profiles need an account. Create one or sign in under Account below."
+      : "Children's profiles need an account, which this GoodTube server doesn't offer."));
+    return;
   }
-  if (kid) box.append(mkEl("button", "pill2", "Turn off kids mode", () => { kid = false; save("kid", false); applyKidUi(); renderKids(); renderChannels(); render(); refresh(); }));
-  else {
-    box.append(mkEl("button", "pill2", "Turn on kids mode", () => {
-      if (!channels.some(c => c.kids)) { msg.textContent = "Approve at least one channel first."; return; }
-      kid = true; save("kid", true); editing = null; chan = null; applyKidUi(); $("panel").classList.remove("on"); render(); refresh();
-    }));
-    box.append(mkEl("button", "pill2", "Change PIN", async () => { if (await askPin("Current PIN")) { save("pinData", null); renderKids(); } }));
+  if (reload || !kidsData) {
+    box.append(mkEl("p", "note", "Loading…"));
+    try {
+      const r = await kidApi("/profiles");
+      if (r.status === 401) return authLost();
+      if (!r.ok) throw 0;
+      kidsData = await r.json();
+    } catch { box.lastChild.textContent = "Couldn't load children's profiles. Check your connection."; return; }
+    return renderChildren();
   }
+  const msg = errLine();
+  box.append(mkEl("p", "note", "Each child gets their own channels and a daily watch time. Hand them this device and GoodTube only offers videos that fit in the time they have left. Taking it back needs your PIN."));
+  if (!kidsData.ready) box.append(mkEl("p", "err", "Setup needed: add a YouTube Data API key to the Worker as the secret YT_API_KEY. Until then, children will have nothing to watch."));
+  box.append(pinBlock(msg));
+  for (const k of kidsData.children) box.append(kidEdit === k.id ? childForm(k, msg) : childCard(k, msg));
+  if (kidEdit === "new") box.append(childForm(null, msg));
+  else box.append(mkEl("button", "pill2", "Add a child", () => { kidEdit = "new"; renderChildren(); }));
   box.append(msg);
+}
+
+function pinBlock(msg) {
+  const wrap = mkEl("div"), form = mkEl("div", "add"), pw = mkEl("input"), pin = mkEl("input");
+  pw.type = "password"; pw.placeholder = "Your account password"; pw.autocomplete = "current-password";
+  pin.type = "password"; pin.inputMode = "numeric"; pin.maxLength = 8; pin.placeholder = "New parent PIN (4 to 8 digits)"; pin.autocomplete = "off";
+  form.style.flexDirection = "column";
+  form.append(pw, pin, mkEl("button", "", "Save PIN", async () => {
+    if (!/^\d{4,8}$/.test(pin.value)) { msg.textContent = "Use 4 to 8 digits for the PIN."; return; }
+    msg.textContent = "Saving…";
+    try {
+      const r = await kidApi("/pin", { password: pw.value, pin: pin.value });
+      if (r.ok) { msg.textContent = "PIN saved. It works on every device."; kidsData.hasPin = true; kidsData.pinLocked = false; pw.value = pin.value = ""; form.hidden = true; return; }
+      msg.textContent = r.status === 401 ? "Password not recognised." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't save the PIN.";
+    } catch { msg.textContent = "Couldn't reach the server."; }
+  }));
+  if (kidsData.hasPin) {
+    form.hidden = true;
+    wrap.append(mkEl("p", "note", kidsData.pinLocked ? "Your parent PIN was locked after too many wrong tries. Set it again to unlock it." : "Parent PIN is set. You need it to take a device back from a child."),
+      mkEl("button", "pill2", "Change PIN", () => { form.hidden = !form.hidden; }));
+  } else {
+    wrap.append(mkEl("p", "note", "First, set a parent PIN. You'll need it to take a device back from a child."));
+  }
+  wrap.append(form);
+  return wrap;
+}
+
+function childCard(k, msg) {
+  const card = mkEl("div", "crow"), row = mkEl("div", "row"), info = mkEl("div"), dot = mkEl("span", "kdot");
+  dot.style.background = KID_COLORS[k.settings.color] || KID_COLORS.green;
+  const name = mkEl("div"); name.append(dot, document.createTextNode(k.name));
+  info.append(name, mkEl("div", "ctags", `Today: ${Math.round(k.today.used / 60)} of ${Math.round(k.today.budget / 60)} min · ${k.channels.length} channel${k.channels.length === 1 ? "" : "s"}`));
+  const edit = mkEl("button", "", "Edit", () => { kidEdit = k.id; renderChildren(); }); edit.style.color = "var(--acc)";
+  row.append(info, edit);
+  const acts = mkEl("div", "chips");
+  acts.append(
+    mkEl("button", "chip on", `Hand this device to ${k.name}`, () => handOver(k, msg)),
+    mkEl("button", "chip", "+15 min today", async () => {
+      try {
+        const r = await kidApi(`/profiles/${k.id}/extra`, { minutes: 15 });
+        if (!r.ok) throw 0;
+        k.today = (await r.json()).today; msg.textContent = `${k.name} has 15 more minutes today.`; renderChildren();
+      } catch { msg.textContent = "Couldn't add time. Try again."; }
+    }));
+  card.append(row, acts);
+  return card;
+}
+
+async function handOver(k, msg) {
+  if (!kidsData.hasPin) { msg.textContent = "Set a parent PIN first, so you can take the device back."; return; }
+  if (!kidsData.ready) { msg.textContent = "Add the YouTube API key first (see Setup needed above)."; return; }
+  if (!k.channels.length) { msg.textContent = `Choose some channels for ${k.name} first (Edit).`; return; }
+  if (!confirm(`Hand this device to ${k.name}? GoodTube will show only ${k.name}'s videos until you enter your PIN.`)) return;
+  await pushSync({ now: true });   // send anything unsent before this device stops being yours
+  try {
+    const r = await kidApi(`/profiles/${k.id}/handover`, {});
+    if (!r.ok) { msg.textContent = r.status === 409 ? "Set a parent PIN first." : "Couldn't hand the device over. Try again."; return; }
+    save("child", { id: k.id, name: k.name });
+    location.replace("/kid.html");
+  } catch { msg.textContent = "Couldn't reach the server."; }
+}
+
+function childForm(k, msg) {
+  const s = k ? k.settings : { color: "green", weekday: 45, weekend: 90, sessions: [15, 30], longest: 25, skip: false };
+  const picked = new Set(k ? k.channels : []), sessions = new Set(s.sessions);
+  let color = s.color;
+  const f = mkEl("div", "kf crow");
+  const label = t => mkEl("label", "", t);
+  const name = mkEl("input"); name.value = k ? k.name : ""; name.placeholder = "Name"; name.maxLength = 30;
+  const colors = mkEl("div", "chips");
+  const drawColors = () => {
+    colors.textContent = "";
+    for (const [c, hex] of Object.entries(KID_COLORS)) {
+      const b = mkEl("button", "chip swatch" + (c === color ? " on" : ""), "", () => { color = c; drawColors(); });
+      b.style.background = hex; b.setAttribute("aria-label", c); b.setAttribute("aria-pressed", c === color);
+      colors.append(b);
+    }
+  };
+  drawColors();
+  const num = (v, max) => { const i = mkEl("input"); i.type = "number"; i.min = "0"; i.max = String(max); i.value = String(v); i.inputMode = "numeric"; return i; };
+  const wd = num(s.weekday, 600), we = num(s.weekend, 600);
+  const times = mkEl("div", "kgrid");
+  const lab = (t, el) => { const l = mkEl("label", "", t); l.append(el); return l; };
+  times.append(lab("School days (Mon to Fri), minutes", wd), lab("Weekends, minutes", we));
+  const sess = mkEl("div", "chips");
+  const drawSess = () => {
+    sess.textContent = "";
+    for (const m of SESSION_CHOICES) sess.append(mkEl("button", "chip" + (sessions.has(m) ? " on" : ""), `${m} min`, () => { if (sessions.has(m)) sessions.delete(m); else sessions.add(m); drawSess(); }));
+  };
+  drawSess();
+  const longest = mkEl("select");
+  for (const m of LONGEST_CHOICES) { const o = mkEl("option", "", `${m} minutes`); o.value = String(m); longest.append(o); }
+  longest.value = String(LONGEST_CHOICES.includes(s.longest) ? s.longest : 25);
+  const skipLab = mkEl("label", "kcheck"), skip = mkEl("input"); skip.type = "checkbox"; skip.checked = s.skip;
+  skipLab.append(skip, document.createTextNode(" Allow skipping ahead in videos"));
+  const chList = mkEl("div", "kchans");
+  if (!channels.length) chList.append(mkEl("p", "note", "Add some channels above first."));
+  for (const c of channels) {
+    const l = mkEl("label", "kcheck"), cb = mkEl("input"); cb.type = "checkbox"; cb.checked = picked.has(c.id);
+    cb.onchange = () => { if (cb.checked) picked.add(c.id); else picked.delete(c.id); };
+    l.append(cb, document.createTextNode(" " + c.name)); chList.append(l);
+  }
+  const save_ = mkEl("button", "chip on", k ? "Save" : "Add child", async () => {
+    if (!name.value.trim()) { msg.textContent = "Give the child a name."; return; }
+    if (!sessions.size) { msg.textContent = "Choose at least one session length."; return; }
+    const body = {
+      name: name.value.trim(), channels: [...picked],
+      settings: { color, weekday: Number(wd.value), weekend: Number(we.value), sessions: [...sessions], longest: Number(longest.value), skip: skip.checked },
+    };
+    msg.textContent = "Saving…";
+    try {
+      const r = await kidApi(k ? `/profiles/${k.id}` : "/profiles", body);
+      if (!r.ok) { msg.textContent = r.status === 400 ? "Check the details and try again." : "Couldn't save. Try again."; return; }
+      msg.textContent = ""; kidEdit = null; renderChildren(true);
+    } catch { msg.textContent = "Couldn't reach the server."; }
+  });
+  const cancel = mkEl("button", "chip", "Cancel", () => { kidEdit = null; renderChildren(); });
+  const btns = mkEl("div", "chips"); btns.append(save_, cancel);
+  if (k) {
+    const del = mkEl("button", "chip", "Delete", async () => {
+      if (!confirm(`Delete ${k.name}'s profile and their watch history? Any device handed to ${k.name} is signed out.`)) return;
+      try { const r = await kidApi(`/profiles/${k.id}/delete`, {}); if (!r.ok) throw 0; kidEdit = null; renderChildren(true); }
+      catch { msg.textContent = "Couldn't delete. Try again."; }
+    });
+    del.style.color = "#b42318"; btns.append(del);
+  }
+  f.append(label("Name"), name, label("Colour"), colors, label("Daily watch time"), times, label("Session lengths they can choose"), sess,
+    label("Longest single video"), longest, skipLab, label("Channels they can watch"), chList, btns);
+  return f;
 }
 
 function renderChannels() {
@@ -659,7 +784,7 @@ function renderChannels() {
   const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   for (const c of channels) {
     const wrap = mk("div", "", "crow"), row = mk("div", "", "row"), info = mk("div"), act = mk("span");
-    info.append(mk("div", c.name), mk("div", [...(c.kids ? ["Approved for kids"] : []), ...(c.tags || [])].join(" · ") || "No tags", "ctags"));
+    info.append(mk("div", c.name), mk("div", (c.tags || []).join(" · ") || "No tags", "ctags"));
     const tb = mk("button", editing === c.id ? "Done" : "Tags"); tb.style.color = "var(--acc)";
     tb.onclick = () => { editing = editing === c.id ? null : c.id; renderChannels(); };
     const rb = mk("button", "Remove");
@@ -680,14 +805,12 @@ function renderChannels() {
         if (!(c.tags || []).includes(name)) c.tags = [...(c.tags || []), name];
         save("channels", channels); noteLocal(); renderChannels();
       };
-      const ap = mk("button", c.kids ? "✓ Approved for kids" : "Approve for kids", "chip" + (c.kids ? " on" : "")); ap.style.marginBottom = "10px";
-      ap.onclick = () => { c.kids = !c.kids; save("channels", channels); noteLocal(); renderChannels(); };
-      add.append(inp, ab); ed.append(ap, chips, add); wrap.append(ed);
+      add.append(inp, ab); ed.append(chips, add); wrap.append(ed);
     }
     box.append(wrap);
   }
 }
-$("edit").onclick = async () => { if (kid && !(await askPin("Parent PIN"))) return; $("panel").classList.add("on"); renderChannels(); renderKids(); renderAccount(); };
+$("edit").onclick = () => { $("panel").classList.add("on"); renderChannels(); renderChildren(true); renderAccount(); };
 $("done").onclick = () => {
   editing = null;
   $("panel").classList.remove("on");
@@ -713,7 +836,7 @@ $("addBtn").onclick = async () => {
 };
 // ---- Back button / back gesture closes the top-most screen instead of leaving the app ----
 const dom = (id, btn) => ({ isOpen: () => $(id).classList.contains("on"), close: () => $(btn).click() });
-const LAYERS = [dom("player", "close"), dom("panel", "done"), dom("help", "helpDone"), dom("linkp", "linkDone"), dom("pin", "pinCancel"),
+const LAYERS = [dom("player", "close"), dom("panel", "done"), dom("help", "helpDone"), dom("linkp", "linkDone"),
   { isOpen: () => !!chan, close: () => backToFeed() }];
 let stack = [], sentinel = false, skipPops = 0, settleT = null;
 function settle() {
@@ -727,7 +850,7 @@ function syncLayers() {
   for (const l of LAYERS) { const i = stack.indexOf(l); if (l.isOpen()) { if (i < 0) stack.push(l); } else if (i >= 0) stack.splice(i, 1); }
   settle();
 }
-for (const id of ["player", "panel", "help", "linkp", "pin"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
+for (const id of ["player", "panel", "help", "linkp"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
 addEventListener("popstate", () => {
   if (skipPops) { skipPops--; return; }
   sentinel = false;
@@ -778,7 +901,7 @@ $("linkPaste").onclick = async () => {
 const qp = new URLSearchParams(location.search);
 let pendingV = qp.get("v") || qp.get("url") || qp.get("text") || qp.get("title");
 function openPending() {
-  if (!pendingV || !authed() || kid) return;
+  if (!pendingV || !authed()) return;
   const x = pendingV; pendingV = null; history.replaceState(null, "", location.pathname); playLink(x);
 }
 const probe = document.createElement("div");
@@ -810,7 +933,7 @@ function applyConfig() {
   showSafari();
 }
 applyConfig();
-fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
+if (!CHILD_DEVICE) fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
 // Tap the version to clear cached copies of the app and reload it fresh
 $("ver").onclick = async () => {
   try {
@@ -820,11 +943,17 @@ $("ver").onclick = async () => {
   location.reload();
 };
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && !CHILD_DEVICE) navigator.serviceWorker.register("sw.js").catch(() => {});
 // Keep stored history bounded: newest 3000 watched, 500 part-watched (anything still in the feed is kept)
 {
   const keep = new Set([...videos.map(v => v.id), ...linked.map(v => v.id)]);
   seen = prune(seen, 3000, keep); progress = prune(progress, 500, keep);
   save("seen", seen); save("progress", progress);
 }
-applyKidUi(); render(); if (stale()) refresh(); else pullSync(); openPending();
+// Kids mode before v2.5 was a lock kept on the device. Its replacement, children's profiles, is enforced by the
+// server, so a device still in the old kids mode is signed out (keeping its data) until a parent signs in.
+if (load("kid", false)) {
+  save("kid", false); save("pinData", null); forgetPass(); account = null; save("account", null);
+  showLock("Kids mode has been replaced by children's profiles. A parent needs to sign in to set them up.");
+}
+if (!CHILD_DEVICE) { render(); if (stale()) refresh(); else pullSync(); openPending(); }

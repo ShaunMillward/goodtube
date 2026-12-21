@@ -17,6 +17,7 @@
 :root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html.lock,html.lock body{overflow:hidden;background:#000}
@@ -45,10 +46,6 @@ main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
 #panel h2{font-size:16px;margin:28px 0 8px}
 .note{color:var(--mute);font-size:14px;margin:0 0 8px}
 .pill2{display:block;margin:8px 0;color:var(--acc);border:1px solid var(--line);border-radius:8px;padding:10px 16px;font-weight:600}
-#pin{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;align-items:center;justify-content:center;padding:24px}
-#pin.on{display:flex}
-#pin .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
-#pinOk{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600;padding:10px 16px}
 .edge{display:none;position:absolute;top:0;bottom:0;width:14%;z-index:3}
 .edge.l{left:0}
 .edge.r{right:0}
@@ -134,6 +131,17 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #lock .tag{color:var(--mute);font-size:17px;margin-top:-4px}
 #foot{text-align:center;padding:0 0 40px}
 #ver{color:var(--mute);font-size:12px;opacity:.8}
+.kdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.kf{display:flex;flex-direction:column;gap:6px;padding:12px 0}
+.kf>label{color:var(--mute);font-size:14px;margin-top:8px}
+.kf input,.kf select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kgrid label{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:14px}
+.kcheck{display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--ink);font-size:16px}
+.kcheck input{width:22px;height:22px;padding:0}
+.kchans{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 12px}
+.swatch{width:36px;height:36px;border-radius:50%;padding:0}
+.swatch.on{outline:3px solid var(--ink);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -196,7 +204,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
     <li><b>Open in Safari</b> (iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
-    <li><b>Accounts and sync</b>: sign in with a username and password (Channels, then Account) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using. Kids mode and its PIN are always per device.</li>
+    <li><b>Accounts and sync</b>: sign in with a username and password (Channels, then Account) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>
     <li><b>PiP</b> (Picture in Picture): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
@@ -209,7 +217,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Tags</b>: in Channels, tap <b>Tags</b> on a channel to label it (like Science or Cooking). Tag buttons then appear under the title. Tap one to show only videos from channels with that tag, and tap All to go back. Tags belong to channels, not single videos.</li>
     <li><b>Play a link</b>: tap <b>Link</b>, paste any YouTube link (or tap Paste from clipboard) and it plays here with the same speed, ad skip and resume. Recent links are listed there. iPhones don't let web apps become the app that opens YouTube links, so copy the link first, then open GoodTube.</li>
     <li><b>Channel pages</b>: tap a channel's picture or name (on a video, or under the video while it plays) to see just that channel's videos. Tap ‹ to go back. It shows the latest videos YouTube lists for that channel, up to about 15.</li>
-    <li><b>Kids mode</b>: in Channels, set a parent PIN, tap Tags on each channel you've agreed and choose Approved for kids, then turn kids mode on. The app then shows only approved channels, and changing anything needs the PIN. It's a device-level lock, not a full child-safety system: videos still play through YouTube's own player.</li>
+    <li><b>Children</b> (accounts only): in Channels, under Children, set a parent PIN and add each child with their channels and daily watch time. Tap <b>Hand this device to…</b> and the device shows only that child's videos, and only ones that fit in the time they have left. When time's up it stops. Taking the device back needs your PIN. The limits are kept on your GoodTube server, so clearing the app's data doesn't get round them.</li>
     <li>If a channel fails, the message names it and gives a reason: <b>no connection</b> is your signal, <b>error 502</b> means YouTube didn't answer for that channel, and <b>error 404</b> means the channel ID is wrong (remove it and add it again).</li>
   </ul>
 
@@ -237,12 +245,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div id="linkList"></div>
 </div></div>
 
-<div id="pin"><div class="in">
-  <h1 id="pinTitle">Parent PIN</h1>
-  <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="PIN">
-  <button id="pinOk">OK</button><button id="pinCancel">Cancel</button>
-  <div id="pinmsg" class="err" style="padding:0"></div>
-</div></div>
+
 
 <div id="lock"><div class="in">
   <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>

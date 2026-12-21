@@ -45,11 +45,13 @@ export const FEED_HEADERS = {
 export const FEED_CACHE = { cacheEverything: true, cacheTtlByStatus: { "200-299": 900, "300-599": 0 } };
 export const feedUrl = q => `https://www.youtube.com/feeds/videos.xml?${q}`;
 
+/** Reads a YouTube channel page. Returns {id, name, avatar}, or {failed: true} if YouTube couldn't be reached. */
 export async function scrape(path) {
-  const res = await upstream(`https://www.youtube.com/${path}`, {
-    headers: { "Accept-Language": "en", "User-Agent": "Mozilla/5.0" },
-  });
-  if (!res.ok) return { id: null, name: "", avatar: "" };
+  let res;
+  try {
+    res = await upstream(`https://www.youtube.com/${path}`, { headers: { "Accept-Language": "en", "User-Agent": "Mozilla/5.0" } });
+  } catch { return { id: null, name: "", avatar: "", failed: true }; }
+  if (!res.ok) return { id: null, name: "", avatar: "", failed: res.status === 429 || res.status >= 500 };
   return parseChannelPage(await res.text());
 }
 

@@ -2,6 +2,27 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [2.5] - 2026-12-21
+
+### Added
+- Children's profiles, replacing kids mode: each child has their own channels, a daily watch time (school days and weekends), the session lengths they can choose, a longest-video limit and an optional skip-ahead allowance.
+- "Hand this device to…" turns a device into a child's until a parent enters the PIN (or the account password). The Worker enforces it: a child's device can only use the child routes.
+- On a child's device: pick a session length, choose from up to 12 videos that fit the time left, simple controls with no skip-ahead, a notice when a rewind means a video won't finish in time, and a "That's it" screen when time runs out. Only playing time counts.
+- Parent PIN stored hashed on the server, the same on every device; 10 wrong tries lock it until the account password is used.
+- "+15 min today" for a child.
+- Video lengths, age restrictions and live status from the YouTube Data API (`YT_API_KEY`), stored once in D1.
+
+### Changed
+- The Safari player page only plays with a hand-off token from the app. Passcode users get tokens too (they play but don't save progress).
+- The Worker is split into `worker.js` and modules under `src/`.
+- Channel lookups return 502 instead of 500 when YouTube can't be reached.
+
+### Removed
+- The old device-only kids mode. A device still in it is signed out on update, keeping its data, until a parent signs in.
+
+### Fixed
+- Hidden forms (Change password) showed anyway because a style overrode the `hidden` attribute.
+
 ## [2.4] - 2026-12-19
 
 ### Added

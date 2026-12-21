@@ -15,7 +15,7 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 - **Accounts and sync.** Sign in with a username and password and your channels, tags, played links, progress, watched marks and playback settings follow you between phone, tablet and the iPhone Safari player. Stored by your own Worker in a small Cloudflare D1 database.
 - **Playback tools.** Default speed (1.25x), skipping of sponsor reads and subscribe reminders using [SponsorBlock](https://sponsor.ajay.app) data (see [SponsorBlock licence](#sponsorblock-licence)) with a 3 second safety margin and a tap-to-undo pill, captions off by default.
 - **Play a link.** Paste any YouTube link to watch it with the same tools. On Android you can also share links to the installed app.
-- **Kids mode.** A parent-PIN lock that limits the app to channels a parent has approved.
+- **Children's profiles.** Each child gets their own channels and a daily watch time. Hand a device to a child and GoodTube offers only videos that fit in the time they have left, then stops. The limits are kept by your Worker, so clearing the app's data doesn't get round them. Inspired by [ClockwiseTV](https://clockwisetv.com).
 - **Passcode gate.** Everything useful sits behind a passcode or an account. A passcode on its own gives the full app on one device (no sync); it's also the invite needed to create an account. You can revoke passcodes individually.
 - **Phone-friendly.** Landscape full-screen mode with fading controls, Android back-button handling, light and dark themes, install prompts.
 - **Picture in Picture on iPhone.** iOS only allows PiP in Safari, not in Home Screen apps. GoodTube includes an "Open in Safari" hand-off page for that.
@@ -25,7 +25,7 @@ It is deliberately tiny: static files plus a few lines of Cloudflare Worker code
 - It plays videos through **YouTube's own embedded player**, so YouTube's ads and sponsorship banners still appear. GoodTube cannot remove them.
 - No offline viewing, and audio stops when the screen locks. (Both would need self-hosted video files, which is outside this project.)
 - With a passcode only, everything lives **in the browser on that device**. Syncing needs an account (see [Accounts and sync](#accounts-and-sync)).
-- Kids mode is a guardrail, not a security system. See [Kids mode](#kids-mode).
+- Children's profiles limit what GoodTube shows, not the whole device. See [Children's profiles](#childrens-profiles).
 
 ## Licence
 
@@ -48,10 +48,11 @@ The Worker exists because browsers are not allowed to read YouTube's feeds direc
 | File | Purpose |
 | --- | --- |
 | `index.html` | The app's page: markup and styles |
-| `app.js` | The app's logic (feed, player, channels, kids mode, sync) |
+| `app.js` | The app's logic (feed, player, channels, children's profiles, sync) |
+| `kid.html`, `kid.js` | What a device handed to a child shows: session picker, videos that fit, simple player |
 | `shared.js` | Code shared by the app and the Safari player: link parsing, SponsorBlock skipping, sync merging |
 | `watch.html`, `watch.js` | Minimal player page used by the iOS "Open in Safari" hand-off |
-| `worker.js` | The Worker: the API (passcode check, feed and lookup proxy, progress sync) |
+| `worker.js`, `src/` | The Worker: routing in `worker.js`; `src/core.js` (sessions, passwords, database), `src/youtube.js` and `src/videos.js` (feeds, video lengths), `src/kids.js` (children's profiles and time) |
 | `wrangler.jsonc` | Tells Cloudflare to serve this repo's files, run `worker.js` for `/api/*`, and which database and rate limits to use |
 | `_headers` | Security headers (Content-Security-Policy and friends) for the static files |
 | `.assetsignore` | Keeps source and config files (like `worker.js`) from being published as web files |
@@ -131,7 +132,7 @@ The in-app Help page (the **?** button) repeats these instructions for your user
 `wrangler.jsonc` asks Cloudflare for two things, and both are created on deploy without extra steps:
 
 - **A D1 database called `goodtube`** for accounts and sync. Wrangler creates it on the first deploy (Cloudflare's automatic provisioning, currently in open beta) and the Worker creates its tables on first use. If provisioning doesn't work for you, run `npx wrangler d1 create goodtube` and paste the `database_id` it prints into the `d1_databases` entry. To turn accounts and sync off, delete the `d1_databases` block: only passcodes then work, and everything stays on each device.
-- **Two rate limits per IP address:** 10 a minute on routes that check a passcode or password (`/check`, `/login`, `/signup`, password change, account deletion) and 150 API calls a minute overall. They're counted per Cloudflare location, so they're approximate. The `namespace_id` values (7101, 7102) only need to be unique in your Cloudflare account. If a deploy ever rejects the `ratelimits` block, delete it: the Worker carries on without rate limiting.
+- **Two rate limits per IP address:** 10 a minute on routes that check a passcode, password or PIN (`/check`, `/login`, `/signup`, `/pin`, `/kid/exit`, password change, account deletion) and 150 API calls a minute overall. They're counted per Cloudflare location, so they're approximate. The `namespace_id` values (7101, 7102) only need to be unique in your Cloudflare account. If a deploy ever rejects the `ratelimits` block, delete it: the Worker carries on without rate limiting.
 
 On the free plan this stays well inside Cloudflare's daily allowances: the app sends progress at most every 30 seconds while a video plays, plus when you pause, close or leave it.
 
@@ -141,13 +142,14 @@ There are two ways in:
 
 | | Passcode | Account |
 | --- | --- | --- |
-| Feeds, playback, Ad Skip, kids mode | Yes | Yes |
+| Feeds, playback, Ad Skip | Yes | Yes |
+| Children's profiles | No | Yes |
 | Channels, tags, links, progress, speed | On this device only | Synced to every device you sign in on |
 | iPhone "Open in Safari" sends your place back | No (Safari keeps its own) | Yes |
 
 **Creating an account needs a passcode**, so passcodes work as invites. Someone already using a passcode can tap **Channels > Account > Create an account**. Whatever was on that device (channels, progress, settings) is added to the new account. Usernames are 3 to 32 letters, numbers, dots, dashes or underscores, and not case-sensitive. Passwords must be at least 12 characters.
 
-**How sync works.** The app sends changes a few seconds after you make them (progress at most every 30 seconds while a video plays, and when you pause, close or leave it). It fetches changes from your other devices whenever you return to it. If both devices changed the same thing, the change that hasn't reached the server yet wins; otherwise the latest one does. Signing in on a device that already has channels adds them to the account, with the account's copy winning on anything both have. Signing out removes the account's channels and progress from that device (they stay in the account). Kids mode and its PIN stay per device, but which channels are approved for kids syncs.
+**How sync works.** The app sends changes a few seconds after you make them (progress at most every 30 seconds while a video plays, and when you pause, close or leave it). It fetches changes from your other devices whenever you return to it. If both devices changed the same thing, the change that hasn't reached the server yet wins; otherwise the latest one does. Signing in on a device that already has channels adds them to the account, with the account's copy winning on anything both have. Signing out removes the account's channels and progress from that device (they stay in the account).
 
 **Sessions.** Signing in sets an httpOnly, Secure, SameSite=Strict cookie that page scripts can't read. It lasts 90 days from last use. **Channels > Account** has Change password (which signs out your other devices), Sign out, Sign out on every device, and Delete account (removes the account and everything synced to it).
 
@@ -166,16 +168,28 @@ Deleting a user signs them out everywhere (their sessions stop working). To also
 
 Give each friend their own passcode (add it to `PASSCODES`, comma-separated). They can use the app with it straight away, and create an account with it if they want sync. To remove someone, delete their passcode and redeploy, and delete their account if they made one (see [Accounts and sync](#accounts-and-sync)). Failed passcode and password attempts show up in the Worker's logs (**Observability**) as `auth_failed` and `login_failed`.
 
-## Kids mode
+## Children's profiles
 
-In **Channels**, scroll to **Kids mode**, set a PIN, tap **Tags** on each channel you've agreed and choose **Approve for kids**, then turn kids mode on. The app then shows only approved channels and asks for the PIN before anything can be changed.
+Needs an account and a YouTube Data API key (below). In **Channels → Children**:
 
-It is a device-level guardrail for young children, **not** a full child-safety system:
+1. **Set a parent PIN** (4 to 8 digits; setting it needs your account password). It's the same on every device.
+2. **Add a child**: a name and colour, daily watch time for school days and weekends, the session lengths they can pick, the longest single video, whether they can skip ahead, and which of your channels they can watch. Add as many children as you like.
+3. **Hand this device to…** turns the device into that child's until you take it back with your PIN (or your account password).
 
-- Videos play through YouTube's own player, whose title and logo can still link out to YouTube.
-- The lock is stored in the browser, so deleting the app's data removes it. A forgotten PIN is fixed the same way. If the PIN record goes missing while kids mode is on, nothing unlocks until the data is cleared.
-- The Safari player page (`/watch.html`) doesn't need a passcode, because it only embeds YouTube's player. A child who knows the address could use it to play any video.
-- A child can still reach YouTube through Safari or the YouTube app. iOS Screen Time restrictions complement GoodTube; they don't replace it.
+On a child's device, GoodTube asks how long they want to watch, then shows up to 12 videos from their channels that fit in that time, part-watched ones first. YouTube's own controls are hidden and replaced with Play/Pause, back 10 seconds, captions and full screen; skipping ahead is undone unless you allowed it, and speed is fixed at normal. Only time actually spent playing counts. If a rewind means a video won't finish in time, a notice says so straight away, and playback stops at the limit. When the session or the day's time runs out, a "That's it" screen lists what they watched. **+15 min today** on the Children page adds time for today only; unused time doesn't carry over.
+
+**How it's enforced.** Handing over swaps the device's account session for a child session that can only use the child routes: the Worker builds the video list, counts the time, and refuses everything else (adding channels, playing links, sync, settings). Clearing the app's data on the device signs it out completely, and getting back in needs your password. Ten wrong PINs lock the PIN until the account password is used. Changes to a child's settings apply on their device straight away.
+
+**Limits.** Children's profiles limit what GoodTube shows, not the whole device: a child can still open YouTube in a browser or the YouTube app, so use Screen Time (iPhone, iPad) or Family Link (Android) alongside it. Video lengths, age restrictions and the Shorts filter come from YouTube; anything YouTube can't describe isn't offered. "Today" uses the household's time zone (`TIMEZONE`, default `Europe/London`).
+
+**The YouTube Data API key.** Video lengths come from Google's YouTube Data API, which is free (a project gets 10,000 quota units a day; GoodTube uses about 1 unit per 50 new videos, and stores lengths so it never looks a video up twice). Signed in to your own Google account:
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com), create a project (e.g. "goodtube").
+2. **APIs & Services → Library**: enable **YouTube Data API v3**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Edit it: under **API restrictions**, restrict it to YouTube Data API v3. Leave application restrictions at None (the Worker calls it from Cloudflare's servers).
+4. Add it to the Worker as a **Secret** named `YT_API_KEY`.
+
+Before v2.5, kids mode was a PIN lock kept on each device. A device still in that mode is signed out when it updates (its data is kept), so a parent signs in and sets up children's profiles.
 
 ## Testing changes safely (optional)
 
@@ -204,6 +218,9 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 
 | Symptom | Likely cause |
 | --- | --- |
+| A child's device says "Not ready yet" | The Worker has no `YT_API_KEY` secret. Add it (see [Children's profiles](#childrens-profiles)) |
+| A child sees "Nothing else fits" straight away | Their channels' recent videos are all longer than the time left or their longest-video setting, or they've watched them all. New channels' feeds are read a few at a time, so try again in a minute |
+| Forgot the parent PIN | On the child's device tap Parent, then "Use the account password instead". Then set a new PIN under Children |
 | "Passcode not accepted" | Wrong passcode, or the `PASSCODES` secret has stray characters |
 | No "Sign in" or "Create account" tabs | Accounts need the D1 database. Check the Worker's **Settings > Bindings** shows `DB` |
 | "You've been signed out" | The session expired (90 days unused), the password was changed on another device, or someone used "Sign out on every device" |
@@ -222,7 +239,7 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 
 ## Privacy
 
-There are no analytics. With a passcode, channels, tags, settings and progress stay in your browser. With an account, your own Cloudflare D1 database stores your username, a salted PBKDF2 hash of your password (never the password), the hashes of your session cookies, and what you sync: channel IDs, names and tags, played links, video IDs with positions and watched marks, and your speed and Ad Skip settings. Deleting your account removes all of it. Your Worker sees the channel IDs and video IDs the app asks for, and its logs record failed passcode and password attempts (not what was tried). SponsorBlock lookups send only a short hash prefix of the video ID. Videos are played by YouTube's embedded player, which is subject to YouTube's own terms and privacy policy.
+There are no analytics. With a passcode, channels, tags, settings and progress stay in your browser. With an account, your own Cloudflare D1 database stores your username, a salted PBKDF2 hash of your password (never the password), the hashes of your session cookies, and what you sync: channel IDs, names and tags, played links, video IDs with positions and watched marks, and your speed and Ad Skip settings. For children's profiles it also stores each child's name, settings and channels, a hash of your parent PIN, and how many seconds of which videos each child watched each day. Deleting a child's profile removes its history; deleting your account removes all of it. Video titles, lengths and age ratings looked up from YouTube are public data, shared across all accounts on your GoodTube. Your Worker sees the channel IDs and video IDs the app asks for, and its logs record failed passcode and password attempts (not what was tried). SponsorBlock lookups send only a short hash prefix of the video ID. Videos are played by YouTube's embedded player, which is subject to YouTube's own terms and privacy policy.
 
 ## Fragility, honestly
 

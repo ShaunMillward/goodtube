@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GoodTube</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GoodTube">
+<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14181f" media="(prefers-color-scheme: dark)">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;--kid:#16a34a;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif}
+body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button{font:inherit;color:inherit;background:none;border:0;padding:10px;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;max-width:900px;margin:0 auto}
+.who{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
+.dot{width:36px;height:36px;border-radius:50%;background:var(--kid);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800}
+.left{font-weight:700;color:var(--kid);text-align:right}
+.left small{display:block;font-weight:400;color:var(--mute);font-size:14px}
+main{max-width:900px;margin:0 auto;padding:0 16px 96px}
+h2{font-size:24px;margin:16px 0 8px}
+.note{color:var(--mute)}
+.big{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:16px 0}
+.big button{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:22px 12px;font-size:22px;font-weight:700}
+.big button small{display:block;font-size:14px;font-weight:400;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:12px}
+.card{display:block;width:100%;padding:0;text-align:left}
+.th{position:relative;border-radius:12px;overflow:hidden;background:var(--line)}
+.th img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);color:#fff;border-radius:6px;padding:2px 8px;font-size:14px;font-weight:600}
+.card .t{display:block;font-weight:600;margin-top:8px}
+.card .a{display:block;color:var(--mute);font-size:14px}
+.pill{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:10px 18px;font-weight:600;color:var(--acc)}
+.done{text-align:center;padding:40px 0}
+.done h2{font-size:30px}
+.done ul{list-style:none;padding:0;color:var(--mute);margin:16px 0}
+.err{color:#b42318;padding:12px 0}
+.foot{position:fixed;left:0;right:0;bottom:0;padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;justify-content:flex-end;background:linear-gradient(transparent,var(--bg) 40%)}
+.foot button{color:var(--mute);font-size:14px}
+#player{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
+#player.on{display:flex}
+#stage{position:relative;width:100%;flex:1;display:flex;align-items:center;justify-content:center;background:#000}
+#slot{width:100%;max-height:100%;aspect-ratio:16/9}
+#slot iframe{width:100%;height:100%;border:0}
+#shield{position:absolute;inset:0}
+.ctl{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);background:#000;color:#fff;flex-wrap:wrap}
+.ctl button{color:#fff;font-weight:600;min-width:64px;border:1px solid #333;border-radius:12px}
+.ctl .tl{color:#9ca3af;font-size:14px;min-width:120px;text-align:center}
+#notice{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 16px);background:#f59e0b;color:#000;border-radius:20px;padding:10px 18px;font-weight:600;z-index:30;display:none;max-width:calc(100% - 32px);text-align:center}
+#notice.on{display:block}
+#pin{position:fixed;inset:0;background:var(--bg);z-index:40;display:none;align-items:center;justify-content:center;padding:24px}
+#pin.on{display:flex}
+#pin .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+#pin input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+#pinOk{background:var(--acc);color:var(--bg);border-radius:8px;font-weight:600}
+@media (orientation:landscape) and (max-height:500px){header,.foot{display:none}.ctl{padding-top:4px;padding-bottom:4px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="who"><span class="dot" id="dot" aria-hidden="true"></span><span id="name"></span></div>
+  <div class="left" id="left" role="status" aria-live="polite"></div>
+</header>
+<main id="main"><p class="note">Loading…</p></main>
+<div class="foot"><button id="parent">Parent</button></div>
+
+<div id="player" role="dialog" aria-label="Video">
+  <div id="stage"><div id="slot"><div id="yt"></div></div><div id="shield" aria-hidden="true"></div></div>
+  <div class="ctl">
+    <button id="pp">Pause</button>
+    <button id="back10" aria-label="Back 10 seconds">↺ 10s</button>
+    <button id="cc" aria-pressed="false">CC</button>
+    <button id="fs">Full screen</button>
+    <span class="tl" id="tl"></span>
+    <button id="close">Done</button>
+  </div>
+</div>
+<div id="notice" role="status" aria-live="assertive"></div>
+
+<div id="pin" role="dialog" aria-labelledby="pinTitle"><div class="in">
+  <h1 id="pinTitle">Parent PIN</h1>
+  <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
+  <input id="pwIn" type="password" autocomplete="current-password" placeholder="Account password" hidden>
+  <button id="pinOk">Take the device back</button>
+  <button id="usePw">Use the account password instead</button>
+  <button id="pinCancel">Cancel</button>
+  <div id="pinmsg" class="err" role="status"></div>
+</div></div>
+
+<script type="module" src="kid.js"></script>
+</body>
+</html>

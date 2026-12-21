@@ -93,24 +93,51 @@ export async function startSession(db, userId, now = Date.now()) {
   return sessionCookie(token, SESSION_TTL_MS / 1000);
 }
 
-/** Looks up the session cookie. Returns {id, username, tokenHash, refresh} or null. */
+/** A session for a device handed to a child: same cookie, but it can only do that child's things. */
+export async function startChildSession(db, userId, profileId, now = Date.now()) {
+  const token = randomHex(32);
+  await db.prepare(
+    "INSERT INTO child_sessions (token_hash, profile_id, user_id, created, expires, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?4)",
+  ).bind(hex(await sha256(token)), profileId, userId, now, now + SESSION_TTL_MS).run();
+  return sessionCookie(token, SESSION_TTL_MS / 1000);
+}
+
+/**
+ * Looks up the session cookie. Returns {id, username, tokenHash, refresh, child} or null, where id is the
+ * account's user id and child is null for a parent session or {id, name, settings} for a child's device.
+ */
 export async function sessionUser(request, env, now = Date.now()) {
   const token = cookieOf(request);
   if (!token || !env.DB) return null;
   await ensureSchema(env.DB);
   const th = hex(await sha256(token));
-  const row = await env.DB.prepare(
-    "SELECT s.user_id AS id, u.username AS username, s.seen AS seen, s.expires AS expires " +
-    "FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1",
-  ).bind(th).first();
+  const [parent, child] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT s.user_id AS id, u.username AS username, s.seen AS seen, s.expires AS expires " +
+      "FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1",
+    ).bind(th),
+    env.DB.prepare(
+      "SELECT c.user_id AS id, u.username AS username, c.seen AS seen, c.expires AS expires, " +
+      "p.id AS pid, p.name AS pname, p.settings AS psettings " +
+      "FROM child_sessions c JOIN users u ON u.id = c.user_id JOIN profiles p ON p.id = c.profile_id WHERE c.token_hash = ?1",
+    ).bind(th),
+  ]);
+  const row = (parent.results || [])[0] || (child.results || [])[0];
   if (!row || row.expires < now) return null;
+  const table = row.pid ? "child_sessions" : "sessions";
   // Sliding expiry, written at most once a day per session to keep database writes down
   let refresh = null;
   if (now - row.seen > 86400 * 1000) {
-    await env.DB.prepare("UPDATE sessions SET seen = ?2, expires = ?3 WHERE token_hash = ?1").bind(th, now, now + SESSION_TTL_MS).run();
+    await env.DB.prepare(`UPDATE ${table} SET seen = ?2, expires = ?3 WHERE token_hash = ?1`).bind(th, now, now + SESSION_TTL_MS).run();
     refresh = sessionCookie(token, SESSION_TTL_MS / 1000);
   }
-  return { id: row.id, username: row.username, tokenHash: th, refresh };
+  let childInfo = null;
+  if (row.pid) {
+    let settings = {};
+    try { settings = JSON.parse(row.psettings); } catch { /* fall back to defaults */ }
+    childInfo = { id: row.pid, name: row.pname, settings };
+  }
+  return { id: row.id, username: row.username, tokenHash: th, refresh, child: childInfo };
 }
 
 // HMAC key for hand-off tokens, derived from the passcode secret so there is nothing extra to set up.
@@ -137,7 +164,8 @@ export async function readToken(env, token, now = Date.now()) {
     const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), unb64url(s), enc.encode(body));
     if (!ok) return null;
     const [user, v, exp] = body.split(".");
-    if (!/^[0-9a-f]{32}$/.test(user) || !VIDEO_RE.test(v) || !(Number(exp) > now / 1000)) return null;
+    // user is an account id, or "pc" for a passcode user (the page can play, but nothing is saved)
+    if (!/^([0-9a-f]{32}|pc)$/.test(user) || !VIDEO_RE.test(v) || !(Number(exp) > now / 1000)) return null;
     return { user, v };
   } catch { return null; }
 }
@@ -149,26 +177,42 @@ let schemaReady = false;
 // Keep in step with migrations/.
 export async function ensureSchema(db) {
   if (schemaReady) return;
-  await db.prepare(
-    "CREATE TABLE IF NOT EXISTS progress (user TEXT NOT NULL, vid TEXT NOT NULL, t REAL NOT NULL DEFAULT 0, " +
-    "d REAL NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY (user, vid))",
-  ).run();
-  await db.prepare("CREATE INDEX IF NOT EXISTS progress_user_updated ON progress (user, updated)").run();
-  await db.prepare(
-    "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, pw TEXT NOT NULL, " +
-    "invited_by TEXT NOT NULL, created INTEGER NOT NULL)",
-  ).run();
-  await db.prepare(
-    "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL, " +
-    "expires INTEGER NOT NULL, seen INTEGER NOT NULL)",
-  ).run();
-  await db.prepare("CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)").run();
-  await db.prepare(
-    "CREATE TABLE IF NOT EXISTS kv (user TEXT NOT NULL, k TEXT NOT NULL, v TEXT, updated INTEGER NOT NULL, PRIMARY KEY (user, k))",
-  ).run();
-  await db.prepare("CREATE INDEX IF NOT EXISTS kv_user_updated ON kv (user, updated)").run();
+  // One batch: a single round trip to D1 on a cold start
+  await db.batch(SCHEMA.map(sql => db.prepare(sql)));
   schemaReady = true;
 }
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS progress (user TEXT NOT NULL, vid TEXT NOT NULL, t REAL NOT NULL DEFAULT 0, " +
+    "d REAL NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY (user, vid))",
+  "CREATE INDEX IF NOT EXISTS progress_user_updated ON progress (user, updated)",
+  "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, pw TEXT NOT NULL, " +
+    "invited_by TEXT NOT NULL, created INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, created INTEGER NOT NULL, " +
+    "expires INTEGER NOT NULL, seen INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)",
+  "CREATE TABLE IF NOT EXISTS kv (user TEXT NOT NULL, k TEXT NOT NULL, v TEXT, updated INTEGER NOT NULL, PRIMARY KEY (user, k))",
+  "CREATE INDEX IF NOT EXISTS kv_user_updated ON kv (user, updated)",
+  // Children's profiles (see src/kids.js). A child's progress lives in `progress` under the profile id.
+  "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, " +
+    "settings TEXT NOT NULL, created INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS profiles_user ON profiles (user_id)",
+  "CREATE TABLE IF NOT EXISTS profile_channels (profile_id TEXT NOT NULL, cid TEXT NOT NULL, PRIMARY KEY (profile_id, cid))",
+  "CREATE TABLE IF NOT EXISTS child_sessions (token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL, user_id TEXT NOT NULL, " +
+    "created INTEGER NOT NULL, expires INTEGER NOT NULL, seen INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS child_sessions_user ON child_sessions (user_id)",
+  "CREATE TABLE IF NOT EXISTS parent_pins (user_id TEXT PRIMARY KEY, pin TEXT NOT NULL, fails INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS watch_log (profile_id TEXT NOT NULL, day TEXT NOT NULL, vid TEXT NOT NULL, " +
+    "seconds REAL NOT NULL DEFAULT 0, PRIMARY KEY (profile_id, day, vid))",
+  "CREATE TABLE IF NOT EXISTS kid_extra (profile_id TEXT NOT NULL, day TEXT NOT NULL, minutes INTEGER NOT NULL, " +
+    "PRIMARY KEY (profile_id, day))",
+  // Public YouTube data, shared by every household (src/videos.js)
+  "CREATE TABLE IF NOT EXISTS channel_feeds (cid TEXT PRIMARY KEY, fetched INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS channel_videos (vid TEXT PRIMARY KEY, cid TEXT NOT NULL, title TEXT NOT NULL, " +
+    "author TEXT NOT NULL, published TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS channel_videos_cid ON channel_videos (cid, published)",
+  "CREATE TABLE IF NOT EXISTS video_meta (vid TEXT PRIMARY KEY, dur INTEGER NOT NULL, age INTEGER NOT NULL, " +
+    "kids INTEGER NOT NULL, fetched INTEGER NOT NULL)",
+];
 export const _resetSchemaFlag = () => { schemaReady = false; };   // tests only
 
 /** Validates one progress item from a client. Returns a clean item or null. */

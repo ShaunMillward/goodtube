@@ -5,7 +5,7 @@ export default [
   { ignores: ["node_modules/", ".wrangler/"] },
   js.configs.recommended,
   {
-    files: ["app.js", "shared.js", "watch.js"],
+    files: ["app.js", "shared.js", "watch.js", "kid.js"],
     languageOptions: { sourceType: "module", globals: { ...globals.browser } },
   },
   {

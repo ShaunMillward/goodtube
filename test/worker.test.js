@@ -38,7 +38,7 @@ afterEach(() => restoreGlobals());
 describe("passcode gate", () => {
   it("serves /api/config without a passcode and reports whether sync is on", async () => {
     const r = await call("/api/config");
-    expect(await r.json()).toEqual({ liveHost: "", watchUrl: "", sync: true, accounts: true });
+    expect(await r.json()).toEqual({ liveHost: "", watchUrl: "", sync: true, accounts: true, kids: false });
   });
   it("rejects a missing or wrong passcode with 401", async () => {
     expect((await call("/api/check")).status).toBe(401);
@@ -243,7 +243,6 @@ describe("accounts", () => {
 describe("sync", () => {
   it("is for accounts only: a passcode gets 403", async () => {
     expect((await call("/api/sync", { pass: PASSCODE })).status).toBe(403);
-    expect((await call("/api/handoff", { pass: PASSCODE, method: "POST", body: { v: "aaaaaaaaaaa" } })).status).toBe(403);
   });
   it("saves progress and settings and returns them to the same account", async () => {
     const cookie = await signup();
@@ -311,8 +310,16 @@ describe("Safari hand-off tokens", () => {
     const back = await call("/api/progress", { headers: { Authorization: "Bearer " + token } });
     expect(await back.json()).toEqual({ t: 300, d: 900, seen: 0 });
   });
-  it("needs an account to get a token", async () => {
+  it("needs a passcode or account to get a token", async () => {
     expect((await call("/api/handoff", { method: "POST", body: { v: "aaaaaaaaaaa" } })).status).toBe(401);
+  });
+  it("gives a passcode user a token that plays but saves nothing", async () => {
+    const r = await call("/api/handoff", { pass: PASSCODE, method: "POST", body: { v: "aaaaaaaaaaa" } });
+    const { token } = await r.json();
+    const auth = { Authorization: "Bearer " + token };
+    expect(await (await call("/api/progress", { headers: auth })).json()).toEqual({});
+    expect(await (await call("/api/progress", { method: "POST", body: { t: 30, d: 900 }, headers: auth })).json()).toEqual({ ok: true, saved: false });
+    expect(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM progress").get().n).toBe(0);
   });
   it("rejects a tampered, expired or revoked token, and one for a deleted account", async () => {
     const token = await tokenFor("aaaaaaaaaaa");
