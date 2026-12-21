@@ -80,6 +80,8 @@ API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or a
 | `POST /api/sync` | account | Saves up to 200 progress items `{v, t, d, seen}` and 200 `kv` entries `{k, v}` (channels, links, settings) |
 | `POST /api/handoff` | any | `{token, exp}`: a 12-hour token for one video, for the Safari player (a passcode's token plays but doesn't save progress) |
 | `GET/POST /api/progress` | hand-off token | Reads or saves progress for the token's video (`Authorization: Bearer <token>`) |
+| `GET /api/admin/users` | admin | Everyone with an account: joined, last active, devices, children, which passcode they joined with (its number in `PASSCODES`, never the code). 404 for anyone not in `ADMINS` |
+| `POST /api/admin/delete` | admin | `{username, password}`: removes that account and everything stored for it (the password is the admin's own) |
 
 Children's profiles. "Parent" is an account session; "child" is a device handed to a child, which can use only `/check`, `/me` and these child routes:
 
@@ -129,6 +131,7 @@ Deploy again so it applies. Never commit passcodes to the repo.
 Optional plain variables (they survive redeploys because `wrangler.jsonc` sets `keep_vars`):
 
 - `LIVE_HOST`: the hostname of your real site, e.g. `goodtube.example.com`. Any other address (preview builds, `workers.dev`) then shows a **BETA** tag and amber icon, so test copies can't be mistaken for the real one.
+- `ADMINS` (optional): usernames, comma-separated, who can see everyone with an account and remove an account, e.g. `shaun`. Admins see a **People with accounts** section under Account in the Channels panel; nobody else can see or use it. Removing an account needs the admin's own password, deletes everything stored for it and signs it out everywhere. An admin can't remove themselves or another admin there (use Delete account for yourself).
 - `PBKDF2_ITERATIONS`: how hard passwords are to crack if the database ever leaked. The default (20,000) fits the free plan's 10 ms CPU limit per request. On Workers Paid, set it to `100000`, the most Workers allows. Existing passwords are upgraded the next time each person signs in.
 - `WATCH_URL`: normally leave this unset. The iPhone "Open in Safari" button opens `/watch.html` on your own site in Safari. Only set it if you host `watch.html` somewhere else.
 

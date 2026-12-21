@@ -2,6 +2,7 @@
 //
 // Settings > Variables and Secrets (in the Cloudflare dashboard):
 //   PASSCODES   (Secret)  comma-separated passcodes, e.g.  alice-long-phrase,bob-long-phrase
+//   ADMINS      (Variable, optional)  comma-separated usernames who can see and remove other accounts
 //   LIVE_HOST   (optional) hostname of your real site, e.g.  goodtube.example.com
 //               Any other address (previews, workers.dev) shows a BETA tag.
 //   WATCH_URL   (optional) full address of watch.html if you host it somewhere other than the app's own
@@ -38,6 +39,8 @@
 //   POST /api/sync              acct     {"items":[{v,t,d,seen}],"kv":[{k,v}]}
 //   POST /api/handoff           any      {"v"} -> {"token","exp"}   short-lived token watch.html needs to play
 //   POST /api/progress          token    {"t","d","seen"}  (Authorization: Bearer <token>)
+//   GET  /api/admin/users       admin    who has an account (admins are the usernames in ADMINS; see src/admin.js)
+//   POST /api/admin/delete      admin    {"username","password"} removes someone's account
 //   GET  /api/progress          token    {"t","d","seen"} for the token's video
 //
 // Children's profiles (src/kids.js). "parent" = account session; "child" = a device handed to a child:
@@ -63,6 +66,7 @@
 
 import { BadRequest, CHANNEL_RE, DUMMY_HASH, DUMMY_SALT, HANDLE_RE, KV_UPSERT, MAX_PASSWORD, MAX_SYNC_ITEMS, MIN_PASSWORD, SEC_HEADERS, USERNAME_RE, VIDEO_RE, checkPasscode, cleanItem, cleanKv, ensureSchema, hashPassword, ip, iterations, json, limited, log, makeToken, randomHex, readBody, readToken, saveItems, sessionCookie, sessionUser, startSession, text, verifyPassword } from "./src/core.js";
 import { scrape, upstream } from "./src/youtube.js";
+import { handleAdmin } from "./src/admin.js";
 import { fetchChannelFeed, parseFeedEntries, storeFeed } from "./src/videos.js";
 import { handleParentKids, handleChild, deleteChildrenStatements } from "./src/kids.js";
 
@@ -80,7 +84,7 @@ export default {
   },
 };
 
-const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/ask", "/kid/exit"];
+const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/ask", "/kid/exit", "/admin/delete"];
 const POST_RE = /^\/profiles(\/[0-9a-f]{32}(\/(handover|extra|end|hide|answer|delete))?)?$/;
 
 async function handleApi(request, env, url, ctx) {
@@ -97,7 +101,7 @@ async function handleApi(request, env, url, ctx) {
   // Rate limits run BEFORE any credential check, so guessing is capped whatever the outcome.
   // Routes that check a password or passcode directly get a much tighter limit than everyday feed loading.
   const who = ip(request);
-  const LOGIN_ROUTES = ["/check", "/signup", "/login", "/password", "/account/delete", "/pin", "/kid/exit"];
+  const LOGIN_ROUTES = ["/check", "/signup", "/login", "/password", "/account/delete", "/pin", "/kid/exit", "/admin/delete"];
   const strict = LOGIN_ROUTES.includes(route);
   if (await limited(strict ? env.LOGIN_LIMIT : env.API_LIMIT, `${strict ? "login" : "api"}:${who}`)) {
     log("rate_limited", { route });
@@ -179,6 +183,14 @@ async function handleApi(request, env, url, ctx) {
 
 const accountOnly = () => json({ error: "account required" }, 403);
 
+/** Everything that removes an account: its children, progress, synced settings, sessions and the user row. */
+async function deleteAccountStatements(db, userId) {
+  return (await deleteChildrenStatements(db, userId))
+    .concat(["progress", "kv"].map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?1`).bind(userId)))
+    .concat([db.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(userId),
+      db.prepare("DELETE FROM users WHERE id = ?1").bind(userId)]);
+}
+
 async function handleAuthed(request, env, url, route, method, account, ctx) {
   if (route === "/check") return text("ok");
 
@@ -187,6 +199,7 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
     return (await handleParentKids(request, env, route, method, account, ctx)) || json({ error: "not found" }, 404);
   }
   if (route.startsWith("/kid/")) return json({ error: "for children's devices" }, 403);
+  if (route.startsWith("/admin/")) return account ? handleAdmin(request, env, route, method, account, deleteAccountStatements) : json({ error: "not found" }, 404);
 
   if (route === "/feed") {
     const id = url.searchParams.get("id") || "";
@@ -254,10 +267,7 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
       ]);
       return json({ ok: true });
     }
-    await env.DB.batch((await deleteChildrenStatements(env.DB, account.id))
-      .concat(["progress", "kv"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user = ?1`).bind(account.id)))
-      .concat([env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(account.id),
-        env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(account.id)]));
+    await env.DB.batch(await deleteAccountStatements(env.DB, account.id));
     log("account_deleted");
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
   }

@@ -158,6 +158,7 @@ function renderAccount() {
       } catch { msg.textContent = "Couldn't reach the server."; }
     };
     box.append(del, msg);
+    renderPeople(box);
     return;
   }
   box.append(mkEl("h2", "", "Account"));
@@ -167,6 +168,46 @@ function renderAccount() {
       mkEl("button", "pill2", "Sign in to an account", () => showLock("", "login")));
   }
   box.append(mkEl("button", "pill2", "Forget passcode", () => { forgetPass(); $("panel").classList.remove("on"); showLock(""); }));
+}
+
+/** For admins (usernames in the Worker's ADMINS setting): everyone with an account, and Remove. Hidden for everyone else. */
+async function renderPeople(box) {
+  let users;
+  try {
+    const r = await fetch(`${API}/admin/users`);
+    if (!r.ok) return;   // not an admin: nothing to show
+    users = (await r.json()).users;
+  } catch { return; }
+  if (!$("panel").classList.contains("on") || !box.isConnected) return;
+  const sec = mkEl("div", "people"), msg = mkEl("div", "err");
+  sec.append(mkEl("h2", "", "People with accounts"),
+    mkEl("p", "note", "Only you see this, because your username is in the Worker's ADMINS setting. Removing an account deletes everything stored for it and signs it out on every device."));
+  const day = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  for (const u of users) {
+    const row = mkEl("div", "prow"), info = mkEl("div");
+    const facts = [`joined ${day(u.created)}`, u.lastSeen ? `active ${ago(u.lastSeen)}` : "not signed in",
+      `${u.devices} device${u.devices === 1 ? "" : "s"}`];
+    if (u.children) facts.push(`${u.children} child${u.children === 1 ? "" : "ren"}`);
+    facts.push(u.passcode ? `passcode ${u.passcode}` : "an old passcode");
+    info.append(mkEl("div", "kvt", u.username + (u.you ? " (you)" : u.admin ? " (admin)" : "")), mkEl("div", "ctags", facts.join(" · ")));
+    row.append(info);
+    if (!u.you && !u.admin) {
+      row.append(mkEl("button", "kvh kdel", "Remove", async () => {
+        const pw = prompt(`Remove ${u.username}'s account? Their channels, progress and any children's profiles are deleted, and they're signed out everywhere. They can only make a new account with a current passcode.\n\nType your own password to confirm.`);
+        if (!pw) return;
+        msg.textContent = "Removing…";
+        try {
+          const r = await postJson("/admin/delete", { username: u.username, password: pw });
+          msg.textContent = r.ok ? `${u.username}'s account has been removed.` : r.status === 401 ? "Password not recognised."
+            : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't remove it. Try again.";
+          if (r.ok) { toast(`${u.username}'s account has been removed.`, 3000); sec.remove(); renderPeople(box); }
+        } catch { msg.textContent = "Couldn't reach the server."; }
+      }));
+    }
+    sec.append(row);
+  }
+  sec.append(msg);
+  box.append(sec);
 }
 
 let lastOk = load("lastOk", 0), chCache = load("chCache", {});

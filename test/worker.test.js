@@ -344,3 +344,55 @@ describe("module shape", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("account admin", () => {
+  const PW = "correct horse battery";
+  async function setup() {
+    env.ADMINS = "Shaun";   // case doesn't matter
+    const admin = await signup("shaun");
+    const alice = await signup("alice");
+    const r = await call("/api/signup", { method: "POST", body: { passcode: "beta-long-phrase", username: "bob", password: PW } });
+    return { admin, alice, bob: cookieFrom(r) };
+  }
+  const del = (cookie, username, password = PW) => call("/api/admin/delete", { cookie, method: "POST", body: { username, password } });
+
+  it("lists accounts for an admin, with the passcode each joined with but not the code itself", async () => {
+    const { admin } = await setup();
+    const r = await call("/api/admin/users", { cookie: admin });
+    expect(r.status).toBe(200);
+    const raw = await r.text();
+    expect(raw.includes("alpha-long-phrase")).toBe(false);
+    const users = JSON.parse(raw).users;
+    expect(users.map(u => [u.username, u.passcode, u.admin, u.you, u.devices])).toEqual([
+      ["alice", 1, false, false, 1], ["bob", 2, false, false, 1], ["shaun", 1, true, true, 1],
+    ]);
+  });
+  it("doesn't exist for anyone else: other accounts, passcodes, children's devices, or with no ADMINS", async () => {
+    const { alice } = await setup();
+    expect((await call("/api/admin/users", { cookie: alice })).status).toBe(404);
+    expect((await del(alice, "bob")).status).toBe(404);
+    expect((await call("/api/admin/users", { pass: PASSCODE })).status).toBe(404);
+    expect((await call("/api/admin/users")).status).toBe(401);
+    delete env.ADMINS;
+    const admin = cookieFrom(await call("/api/login", { method: "POST", body: { username: "shaun", password: PW } }));
+    expect((await call("/api/admin/users", { cookie: admin })).status).toBe(404);
+  });
+  it("removes an account and everything stored for it, and signs it out everywhere", async () => {
+    const { admin, bob } = await setup();
+    await call("/api/sync", { cookie: bob, method: "POST", body: { items: [{ v: "dQw4w9WgXcQ", t: 10, d: 100 }], kv: [{ k: "set:speed", v: 1.5 }] } });
+    expect((await del(admin, "bob", "wrong password!!")).status).toBe(401);
+    expect((await del(admin, "bob")).status).toBe(200);
+    expect((await call("/api/sync", { cookie: bob })).status).toBe(401);
+    for (const t of ["progress", "kv", "sessions"]) {
+      expect(env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE ${t === "sessions" ? "user_id" : "user"} NOT IN (SELECT id FROM users)`).get().n).toBe(0);
+    }
+    expect((await call("/api/login", { method: "POST", body: { username: "bob", password: PW } })).status).toBe(401);
+    expect((await del(admin, "bob")).status).toBe(404);
+  });
+  it("won't remove you or another admin (use Delete account for yourself)", async () => {
+    const { admin } = await setup();
+    expect((await del(admin, "shaun")).status).toBe(400);
+    env.ADMINS = "shaun,alice";
+    expect((await del(admin, "alice")).status).toBe(400);
+  });
+});
