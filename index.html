@@ -14,8 +14,8 @@
 <meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14181f" media="(prefers-color-scheme: dark)">
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4}}
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;--bad:#b42318;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4;--bad:#f97066}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
@@ -132,16 +132,24 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #foot{text-align:center;padding:0 0 40px}
 #ver{color:var(--mute);font-size:12px;opacity:.8}
 .kdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
-.kf{display:flex;flex-direction:column;gap:6px;padding:12px 0}
-.kf>label{color:var(--mute);font-size:14px;margin-top:8px}
-.kf input,.kf select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.kf{display:flex;flex-direction:column;gap:6px;margin:12px 0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.kf h3{margin:0 0 4px;font-size:18px}
+.kf>label{color:var(--mute);font-size:14px;margin-top:12px}
+.kf input:not([type=checkbox]),.kf select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;box-sizing:border-box;width:100%}
+.kf .chips{display:flex;flex-wrap:wrap;gap:8px}
+.kf .chip{min-height:40px}
 .kgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.kgrid label{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:14px}
-.kcheck{display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--ink);font-size:16px}
-.kcheck input{width:22px;height:22px;padding:0}
-.kchans{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 12px}
-.swatch{width:36px;height:36px;border-radius:50%;padding:0}
-.swatch.on{outline:3px solid var(--ink);outline-offset:2px}
+.kgrid label{display:flex;flex-direction:column;gap:4px;color:var(--mute);font-size:13px}
+.kcheck{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);font-size:16px;cursor:pointer}
+.kcheck+.kcheck{border-top:1px solid var(--line)}
+.kcheck input{appearance:auto;-webkit-appearance:checkbox;accent-color:var(--acc);width:22px;height:22px;margin:0;flex:none}
+.kchans{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.kf>label.kcheck{color:var(--ink);font-size:16px;margin-top:12px}
+.kf .kbtns{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.kf .kbtns .chip{padding:8px 20px}
+.kf .kbtns .kdel{margin-left:auto;color:var(--bad);border-color:transparent;background:none}
+.swatch{width:40px;height:40px;border-radius:50%;padding:0;border:0}
+.swatch.on{outline:3px solid var(--ink);outline-offset:3px}
 </style>
 </head>
 <body>

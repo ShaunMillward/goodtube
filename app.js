@@ -731,7 +731,7 @@ function childForm(k, msg) {
   const wd = num(s.weekday, 600), we = num(s.weekend, 600);
   const times = mkEl("div", "kgrid");
   const lab = (t, el) => { const l = mkEl("label", "", t); l.append(el); return l; };
-  times.append(lab("School days (Mon to Fri), minutes", wd), lab("Weekends, minutes", we));
+  times.append(lab("Mon to Fri", wd), lab("Sat and Sun", we));
   const sess = mkEl("div", "chips");
   const drawSess = () => {
     sess.textContent = "";
@@ -742,13 +742,13 @@ function childForm(k, msg) {
   for (const m of LONGEST_CHOICES) { const o = mkEl("option", "", `${m} minutes`); o.value = String(m); longest.append(o); }
   longest.value = String(LONGEST_CHOICES.includes(s.longest) ? s.longest : 25);
   const skipLab = mkEl("label", "kcheck"), skip = mkEl("input"); skip.type = "checkbox"; skip.checked = s.skip;
-  skipLab.append(skip, document.createTextNode(" Allow skipping ahead in videos"));
+  skipLab.append(skip, document.createTextNode("Allow skipping ahead in videos"));
   const chList = mkEl("div", "kchans");
   if (!channels.length) chList.append(mkEl("p", "note", "Add some channels above first."));
   for (const c of channels) {
     const l = mkEl("label", "kcheck"), cb = mkEl("input"); cb.type = "checkbox"; cb.checked = picked.has(c.id);
     cb.onchange = () => { if (cb.checked) picked.add(c.id); else picked.delete(c.id); };
-    l.append(cb, document.createTextNode(" " + c.name)); chList.append(l);
+    l.append(cb, document.createTextNode(c.name)); chList.append(l);
   }
   const save_ = mkEl("button", "chip on", k ? "Save" : "Add child", async () => {
     if (!name.value.trim()) { msg.textContent = "Give the child a name."; return; }
@@ -765,16 +765,16 @@ function childForm(k, msg) {
     } catch { msg.textContent = "Couldn't reach the server."; }
   });
   const cancel = mkEl("button", "chip", "Cancel", () => { kidEdit = null; renderChildren(); });
-  const btns = mkEl("div", "chips"); btns.append(save_, cancel);
+  const btns = mkEl("div", "chips kbtns"); btns.append(save_, cancel);
   if (k) {
     const del = mkEl("button", "chip", "Delete", async () => {
       if (!confirm(`Delete ${k.name}'s profile and their watch history? Any device handed to ${k.name} is signed out.`)) return;
       try { const r = await kidApi(`/profiles/${k.id}/delete`, {}); if (!r.ok) throw 0; kidEdit = null; renderChildren(true); }
       catch { msg.textContent = "Couldn't delete. Try again."; }
     });
-    del.style.color = "#b42318"; btns.append(del);
+    del.className = "chip kdel"; btns.append(del);
   }
-  f.append(label("Name"), name, label("Colour"), colors, label("Daily watch time"), times, label("Session lengths they can choose"), sess,
+  f.append(mkEl("h3", "", k ? `Edit ${k.name}` : "New child"), label("Name"), name, label("Colour"), colors, label("Minutes a day"), times, label("Session lengths they can choose"), sess,
     label("Longest single video"), longest, skipLab, label("Channels they can watch"), chList, btns);
   return f;
 }

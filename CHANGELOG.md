@@ -22,6 +22,7 @@ All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangel
 
 ### Fixed
 - Hidden forms (Change password) showed anyway because a style overrode the `hidden` attribute.
+- Child profile form: checkboxes showed as black squares on iPhone, and colour dots, session lengths and buttons had no spacing.
 
 ## [2.4] - 2026-12-19
 
