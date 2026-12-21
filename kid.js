@@ -252,13 +252,18 @@ async function play(v) {
     host: "https://www.youtube-nocookie.com", width: "100%", height: "100%", videoId: v.id,
     playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, autoplay: 1, start: Math.floor(v.t || 0), cc_load_policy: 0 },
     events: {
-      onReady: e => { e.target.setPlaybackRate(1); e.target.playVideo(); },
+      onReady: e => { e.target.setPlaybackRate(1); setCaps(e.target); e.target.playVideo(); },
       onStateChange: e => {
         accrue();
         playing = e.data === 1;
         $("pp").textContent = playing ? "Pause" : "Play";
         // Once it's playing, cover the video so taps can't reach YouTube's own links and controls
-        if (playing && !everPlayed) { everPlayed = true; $("shield").hidden = false; }
+        if (playing && !everPlayed) {
+          everPlayed = true; $("shield").hidden = false;
+          // YouTube can switch captions on as playback starts (a remembered choice or the device's
+          // accessibility setting) whatever cc_load_policy says, so apply the CC button's state again
+          const p = e.target; setTimeout(() => setCaps(p), 300); setTimeout(() => setCaps(p), 1500);
+        }
         if (e.data === 0) finishVideo();
       },
     },
@@ -308,10 +313,18 @@ async function stopForTime() { await closePlayer(); showFinished(endReason()); }
 
 $("pp").onclick = () => { if (!player) return; if (playing) player.pauseVideo(); else player.playVideo(); };
 $("back10").onclick = () => { if (!player) return; const p = Math.max(0, player.getCurrentTime() - 10); lastPos = p; player.seekTo(p, true); };
+// Make the player's captions match the CC button. Off is the default; a child's choice lasts until the page reloads.
+function setCaps(p) {
+  if (!p || p !== player) return;   // a later video has replaced this player
+  try {
+    if (ccOn) { p.loadModule("captions"); p.setOption("captions", "track", { languageCode: "en" }); }
+    else { p.setOption("captions", "track", {}); p.unloadModule("captions"); }
+  } catch { /* captions API not ready, or no captions */ }
+}
 $("cc").onclick = () => {
   if (!player) return;
   ccOn = !ccOn; $("cc").setAttribute("aria-pressed", ccOn);
-  try { if (ccOn) { player.loadModule("captions"); player.setOption("captions", "track", { languageCode: "en" }); } else player.unloadModule("captions"); } catch { /* captions not available */ }
+  setCaps(player);
 };
 $("fs").onclick = () => {
   const el = $("player");

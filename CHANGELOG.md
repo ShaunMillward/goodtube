@@ -4,6 +4,9 @@ All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangel
 
 ## [3.0] - 2026-12-21
 
+### Fixed
+- Children's devices: captions no longer come on by themselves when the CC button is off. YouTube can turn them on from a remembered setting, so the CC button's state is now applied when each video loads and starts. A child's CC choice carries over to their next video.
+
 ### Changed
 - Redesign. A tab bar (Feed, Children, Settings) replaces the Channels panel, which held everything. The header keeps just the logo and a link button.
 - Feed: pull down or tap the logo to refresh (the ↻ button is gone). Mindful mode's time left is a bar under the header with progress, and the filter row says how many videos fit.
