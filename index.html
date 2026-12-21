@@ -28,7 +28,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:8px;cursor:po
 button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .bar button{color:var(--acc);font-weight:600}
 main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
-body{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .logo{cursor:pointer}
 .iconbtn{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink)!important;display:flex;align-items:center;justify-content:center;padding:0}
 #mindbar{flex-basis:100%}
@@ -42,9 +42,11 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 #pull{flex-basis:100%;height:0;overflow:hidden;text-align:center;color:var(--mute);font-size:13px;transition:height .15s}
 #pull.on{height:22px}
 .fitnote{color:var(--mute);font-size:13px;margin:0 0 14px}
-#tabs{position:fixed;left:0;right:0;bottom:0;z-index:12;display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);padding:6px 8px env(safe-area-inset-bottom,0px)}
-#tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;color:var(--mute);font-size:12px;padding:4px}
-#tabs button[aria-current=page]{color:var(--acc);font-weight:600}
+/* Floating tab bar: a frosted pill that sits above the bottom edge, with the page showing through */
+#tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;z-index:12;display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:4px;padding:6px;border-radius:30px;background:var(--card);background:color-mix(in srgb,var(--card) 74%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:1px solid var(--line);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:0 8px 28px rgb(0 0 0/.18),0 1px 3px rgb(0 0 0/.08)}
+#tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;color:var(--mute);font-size:12px;padding:4px;border-radius:24px;transition:background .2s,color .2s}
+#tabs button[aria-current=page]{color:var(--acc);font-weight:600;background:color-mix(in srgb,var(--acc) 14%,transparent)}
+@media (prefers-reduced-motion:reduce){#tabs button{transition:none}}
 #tabs b{position:absolute;top:2px;left:50%;margin-left:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .tabpage{display:none;max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 18px) 16px 32px}
 body.t-kids #tabKids,body.t-set #tabSet{display:block}
@@ -143,7 +145,7 @@ html.lock #tabs{display:none}
 #player{position:fixed;top:0;left:0;right:0;height:100dvh;background:#000;z-index:20;display:none;flex-direction:column;overscroll-behavior:none;padding:calc(env(safe-area-inset-top,0px) + 12px) 0 env(safe-area-inset-bottom,0px)}
 #player.on{display:flex}
 #player button{color:#fff}
-#toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 84px);background:#222;color:#fff;border:0;border-radius:20px;padding:8px 16px;font:inherit;font-size:14px;max-width:calc(100% - 32px);opacity:0;transition:opacity .2s;pointer-events:none}
+#toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);background:#222;color:#fff;border:0;border-radius:20px;padding:8px 16px;font:inherit;font-size:14px;max-width:calc(100% - 32px);opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.on{opacity:1;pointer-events:auto}
 #slot{position:relative;width:100%;aspect-ratio:16/9;background:#000}
 #slot iframe{width:100%;height:100%;border:0;display:block}

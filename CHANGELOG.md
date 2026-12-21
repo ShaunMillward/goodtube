@@ -8,6 +8,7 @@ All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangel
 - Redesign. A tab bar (Feed, Children, Settings) replaces the Channels panel, which held everything. The header keeps just the logo and a link button.
 - Feed: pull down or tap the logo to refresh (the ↻ button is gone). Mindful mode's time left is a bar under the header with progress, and the filter row says how many videos fit.
 - Children tab: a card per child with a time-left ring, status, a big Hand over button and a ⋯ menu (+15 minutes, End now, History, Edit). Tapping a child opens their page with history. Requests for more time show as cards here, with a count on the tab.
+- The tab bar floats: a frosted, rounded bar above the bottom edge with the current tab highlighted, so the page scrolls underneath it.
 - Settings tab: grouped rows with switches for Mindful watching, Skip sponsor segments and Picture in Picture; Speed, Channels, Recent links, Parent PIN and (for admins) People with accounts open as their own screens.
 - Removing a channel now sits in its Edit area and asks first.
 - Children's devices have a bright, playful look: rounded Fredoka and Nunito type (self-hosted), a time-left ring, coloured session buttons with pie icons, sticker-style video cards with length badges, chunky player controls and a celebratory finished screen. Animation respects Reduce motion.
