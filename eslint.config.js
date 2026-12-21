@@ -13,7 +13,7 @@ export default [
     languageOptions: { sourceType: "script", globals: { ...globals.serviceworker } },
   },
   {
-    files: ["worker.js"],
+    files: ["worker.js", "src/**/*.js"],
     languageOptions: { sourceType: "module", globals: { ...globals.serviceworker } },
   },
   {

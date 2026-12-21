@@ -1,6 +1,8 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import { expect, stubGlobal, restoreGlobals } from "./expect.js";
-import worker, { decodeEntities, parseChannelPage, dropEntries, cleanItem, cleanKv, readToken, makeToken, hashPassword, verifyPassword, _resetSchemaFlag } from "../worker.js";
+import worker from "../worker.js";
+import { cleanItem, cleanKv, readToken, makeToken, hashPassword, verifyPassword, _resetSchemaFlag } from "../src/core.js";
+import { decodeEntities, parseChannelPage, dropEntries } from "../src/youtube.js";
 import { fakeD1 } from "./fake-d1.js";
 
 const BASE = "https://gt.example";
