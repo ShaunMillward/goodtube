@@ -6,6 +6,9 @@
 //
 // Time is counted from what the child's player reports while a video is actually playing ("ticks", at most
 // 35 seconds each), so pausing, skipping or rewinding never changes how much of the budget is used.
+//
+// On top of the daily budget a parent can set watching hours, end today early ("End now"), hide single videos,
+// see what each child watched, and answer a child's request for more time.
 
 import {
   CHANNEL_RE, VIDEO_RE, MAX_PASSWORD, json, text, randomHex, readBody, iterations, hashPassword, verifyPassword,
@@ -16,13 +19,26 @@ import { classify } from "../shared.js";
 
 export const COLORS = ["green", "blue", "purple", "orange", "pink", "teal"];
 const SESSION_CHOICES = [10, 15, 20, 30, 45, 60];
-export const DEFAULT_SETTINGS = { color: "green", weekday: 45, weekend: 90, sessions: [15, 30], longest: 25, skip: false };
+// hours: null (any time), or {weekday: [from, to], weekend: [from, to]} in minutes after midnight
+export const DEFAULT_SETTINGS = { color: "green", weekday: 45, weekend: 90, sessions: [15, 30], longest: 25, skip: false, hours: null };
 const MAX_PROFILES = 20, MAX_CHANNELS = 60, LIST_SIZE = 12, MIN_VIDEO_S = 60;
+const ASKS_PER_DAY = 3, HISTORY_DAYS = 7, WARM_FEEDS = 10;
 const PIN_RE = /^\d{4,8}$/, PIN_MAX_FAILS = 10;
 const FEED_STALE_MS = 60 * 60 * 1000, FEEDS_PER_CALL = 6;
 const NAME_MAX = 30;
 
-const int = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+const int = (v, lo, hi, d) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+/** A [from, to] span in minutes after midnight, or null if it isn't a sensible one. */
+const cleanSpan = x => {
+  if (!Array.isArray(x)) return null;
+  const from = int(x[0], 0, 1440, null), to = int(x[1], 0, 1440, null);
+  return from !== null && to !== null && from < to ? [from, to] : null;
+};
+function cleanHours(h) {
+  if (!h || typeof h !== "object") return null;
+  const weekday = cleanSpan(h.weekday), weekend = cleanSpan(h.weekend);
+  return weekday && weekend ? { weekday, weekend } : null;
+}
 
 /** Validates profile settings from a parent, filling gaps with defaults. */
 export function cleanSettings(x = {}) {
@@ -36,31 +52,54 @@ export function cleanSettings(x = {}) {
     sessions: sessions.length ? sessions : d.sessions,
     longest: int(x.longest, 5, 180, d.longest),
     skip: !!x.skip,
+    hours: cleanHours(x.hours),
   };
 }
 // eslint-disable-next-line no-control-regex -- stripping control characters is the point
 const cleanName = n => String(n || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, NAME_MAX);
 const cleanChannels = list => [...new Set((Array.isArray(list) ? list : []).filter(c => CHANNEL_RE.test(c)))].slice(0, MAX_CHANNELS);
 
-/** The household's calendar day and whether it's a weekend, in its time zone (TIMEZONE, default Europe/London). */
+/**
+ * The household's calendar day, whether it's a weekend, and the time of day in seconds, in its time zone
+ * (TIMEZONE, default Europe/London).
+ */
 export function dayOf(now, tz = "Europe/London") {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
     timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   }).formatToParts(new Date(now)).map(p => [p.type, p.value]));
-  return { day: `${parts.year}-${parts.month}-${parts.day}`, weekend: parts.weekday === "Sat" || parts.weekday === "Sun" };
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    weekend: parts.weekday === "Sat" || parts.weekday === "Sun",
+    secs: (Number(parts.hour) % 24) * 3600 + Number(parts.minute) * 60 + Number(parts.second),
+  };
 }
 
-/** Today's budget, use and remaining seconds for a profile. */
+/**
+ * Today's budget, use and remaining seconds for a profile. `remaining` is what the child can watch right now:
+ * 0 if a parent ended today early ("ended") or it's outside the watching hours ("early"/"late"), and never
+ * more than the time until the watching hours end. `opens`/`closes` are minutes after midnight.
+ */
 export async function todayFor(db, profileId, settings, env, now = Date.now()) {
-  const { day, weekend } = dayOf(now, env.TIMEZONE || "Europe/London");
+  const { day, weekend, secs } = dayOf(now, env.TIMEZONE || "Europe/London");
   const s = cleanSettings(settings);
-  const [used, extra] = await db.batch([
+  const [used, extra, ended] = await db.batch([
     db.prepare("SELECT COALESCE(SUM(seconds), 0) AS s FROM watch_log WHERE profile_id = ?1 AND day = ?2").bind(profileId, day),
     db.prepare("SELECT minutes FROM kid_extra WHERE profile_id = ?1 AND day = ?2").bind(profileId, day),
+    db.prepare("SELECT 1 AS x FROM kid_end WHERE profile_id = ?1 AND day = ?2").bind(profileId, day),
   ]);
   const usedS = Math.round(((used.results || [])[0] || {}).s || 0);
   const budget = ((weekend ? s.weekend : s.weekday) + ((((extra.results || [])[0]) || {}).minutes || 0)) * 60;
-  return { day, used: usedS, budget, remaining: Math.max(0, budget - usedS) };
+  const out = { day, weekend, used: usedS, budget, remaining: Math.max(0, budget - usedS), reason: null, opens: null, closes: null };
+  if ((ended.results || []).length) return { ...out, remaining: 0, reason: "ended" };
+  if (s.hours) {
+    const [from, to] = weekend ? s.hours.weekend : s.hours.weekday;
+    if (secs < from * 60) return { ...out, remaining: 0, reason: "early", opens: from, closes: to };
+    if (secs >= to * 60) return { ...out, remaining: 0, reason: "late", closes: to };
+    out.remaining = Math.min(out.remaining, to * 60 - secs);
+    out.closes = to;
+  }
+  return out;
 }
 
 async function profilesOf(db, userId) {
@@ -76,7 +115,7 @@ async function profilesOf(db, userId) {
 
 /** Deletes a profile and everything recorded for it. */
 function deleteProfileStatements(db, profileId) {
-  return ["profile_channels", "child_sessions", "watch_log", "kid_extra"]
+  return ["profile_channels", "child_sessions", "watch_log", "watch_detail", "kid_extra", "kid_end", "kid_hidden", "kid_asks"]
     .map(t => db.prepare(`DELETE FROM ${t} WHERE profile_id = ?1`).bind(profileId))
     .concat([
       db.prepare("DELETE FROM progress WHERE user = ?1").bind(profileId),
@@ -90,16 +129,78 @@ export async function deleteChildrenStatements(db, userId) {
     .concat([db.prepare("DELETE FROM parent_pins WHERE user_id = ?1").bind(userId)]);
 }
 
+/** Adds minutes for today (capped at 600 extra) and lifts End now. */
+const addTime = (db, pid, day, minutes) => [
+  db.prepare("INSERT INTO kid_extra (profile_id, day, minutes) VALUES (?1, ?2, ?3) " +
+    "ON CONFLICT (profile_id, day) DO UPDATE SET minutes = MIN(minutes + excluded.minutes, 600)").bind(pid, day, minutes),
+  db.prepare("DELETE FROM kid_end WHERE profile_id = ?1 AND day = ?2").bind(pid, day),
+];
+
+/**
+ * What a child watched over the last week, newest day first: per video, seconds actually played, how far it
+ * got, the video's length and any time skipped ahead. Plus the videos a parent has hidden.
+ */
+export async function historyFor(env, pid, now = Date.now()) {
+  const tz = env.TIMEZONE || "Europe/London";
+  const since = dayOf(now - (HISTORY_DAYS - 1) * 86400000, tz).day;
+  const [rows, hidden] = await env.DB.batch([
+    env.DB.prepare(
+      "SELECT w.day AS day, w.vid AS vid, w.seconds AS seconds, COALESCE(d.skipped, 0) AS skipped, " +
+      "COALESCE(d.reached, 0) AS reached, COALESCE(NULLIF(d.dur, 0), m.dur, 0) AS dur, " +
+      "COALESCE(v.title, '') AS title, COALESCE(v.author, '') AS author, h.vid IS NOT NULL AS hidden " +
+      "FROM watch_log w LEFT JOIN watch_detail d ON d.profile_id = w.profile_id AND d.day = w.day AND d.vid = w.vid " +
+      "LEFT JOIN video_meta m ON m.vid = w.vid LEFT JOIN channel_videos v ON v.vid = w.vid " +
+      "LEFT JOIN kid_hidden h ON h.profile_id = w.profile_id AND h.vid = w.vid " +
+      "WHERE w.profile_id = ?1 AND w.day >= ?2 ORDER BY w.day DESC, w.rowid",
+    ).bind(pid, since),
+    env.DB.prepare("SELECT h.vid AS vid, COALESCE(v.title, '') AS title FROM kid_hidden h LEFT JOIN channel_videos v ON v.vid = h.vid WHERE h.profile_id = ?1")
+      .bind(pid),
+  ]);
+  const days = [];
+  for (const r of rows.results || []) {
+    let d = days[days.length - 1];
+    if (!d || d.day !== r.day) { d = { day: r.day, seconds: 0, videos: [] }; days.push(d); }
+    const seconds = Math.round(r.seconds);
+    d.seconds += seconds;
+    d.videos.push({ id: r.vid, title: r.title, author: r.author, seconds, reached: r.reached, dur: r.dur, skipped: r.skipped, hidden: !!r.hidden });
+  }
+  return { days, hidden: (hidden.results || []).map(r => ({ id: r.vid, title: r.title })) };
+}
+
+/**
+ * Gets a child's channels ready to watch after a parent saves the profile, so the first list isn't short:
+ * reads the feeds that are out of date and looks up the lengths of their newest videos.
+ */
+export async function warmProfile(env, pid, now = Date.now()) {
+  if (!env.YT_API_KEY) return;
+  await refreshFeeds(env, pid, now, WARM_FEEDS);
+  const { results } = await env.DB.prepare(
+    "SELECT cv.vid AS vid FROM channel_videos cv JOIN profile_channels pc ON pc.cid = cv.cid AND pc.profile_id = ?1 " +
+    "LEFT JOIN video_meta m ON m.vid = cv.vid WHERE m.vid IS NULL ORDER BY cv.published DESC LIMIT 100",
+  ).bind(pid).all();
+  if ((results || []).length) await ensureDetails(env, results.map(r => r.vid), now);
+}
+
 // ---------- parent routes (account session) ----------
 
 /**
- * /profiles, /profiles/<id>[/handover|/extra|/delete], /pin. `account` is a parent session.
- * Returns a Response, or null if the route isn't one of these.
+ * /profiles, /profiles/<id>[/handover|/extra|/end|/history|/hide|/answer|/delete], /pin and /asks.
+ * `account` is a parent session. Returns a Response, or null if the route isn't one of these.
  */
-export async function handleParentKids(request, env, route, method, account) {
-  const m = route.match(/^\/profiles(?:\/([0-9a-f]{32})(?:\/(handover|extra|delete))?)?$/);
-  if (!m && route !== "/pin") return null;
+export async function handleParentKids(request, env, route, method, account, ctx) {
+  const m = route.match(/^\/profiles(?:\/([0-9a-f]{32})(?:\/(handover|extra|end|history|hide|answer|delete))?)?$/);
+  if (!m && route !== "/pin" && route !== "/asks") return null;
   const db = env.DB, uid = account.id, now = Date.now();
+  const warm = id => { if (ctx && ctx.waitUntil) ctx.waitUntil(warmProfile(env, id, now).catch(e => log("warm_error", { error: String(e.message).slice(0, 100) }))); };
+
+  if (route === "/asks") {   // polled by the parent's app: open requests from children, today
+    const { day } = dayOf(now, env.TIMEZONE || "Europe/London");
+    const { results } = await db.prepare(
+      "SELECT a.id AS id, a.minutes AS minutes, a.created AS created, p.id AS pid, p.name AS name FROM kid_asks a " +
+      "JOIN profiles p ON p.id = a.profile_id WHERE p.user_id = ?1 AND a.day = ?2 AND a.status = 'open' ORDER BY a.created",
+    ).bind(uid, day).all();
+    return json({ asks: (results || []).map(r => ({ id: r.id, minutes: r.minutes, created: r.created, child: { id: r.pid, name: r.name } })) });
+  }
 
   if (route === "/pin") {
     const body = await readBody(request, 1024);
@@ -118,7 +219,13 @@ export async function handleParentKids(request, env, route, method, account) {
   if (!pid) {
     if (method === "GET") {
       const [kids, pin] = await Promise.all([profilesOf(db, uid), db.prepare("SELECT fails FROM parent_pins WHERE user_id = ?1").bind(uid).first()]);
-      for (const k of kids) k.today = await todayFor(db, k.id, k.settings, env, now);
+      const { day } = dayOf(now, env.TIMEZONE || "Europe/London");
+      for (const k of kids) {
+        k.today = await todayFor(db, k.id, k.settings, env, now);
+        const { results } = await db.prepare("SELECT id, minutes, created FROM kid_asks WHERE profile_id = ?1 AND day = ?2 AND status = 'open' ORDER BY created")
+          .bind(k.id, day).all();
+        k.asks = results || [];
+      }
       return json({ ready: !!env.YT_API_KEY, hasPin: !!pin, pinLocked: !!pin && pin.fails >= PIN_MAX_FAILS, children: kids });
     }
     // create
@@ -133,12 +240,17 @@ export async function handleParentKids(request, env, route, method, account) {
         .bind(id, uid, name, JSON.stringify(cleanSettings(body.settings)), now),
       ...channels.map(c => db.prepare("INSERT INTO profile_channels (profile_id, cid) VALUES (?1, ?2)").bind(id, c)),
     ]);
+    warm(id);
     return json({ id });
   }
 
   // Everything below acts on one profile, which must belong to this account
   const prof = await db.prepare("SELECT id, name, settings FROM profiles WHERE id = ?1 AND user_id = ?2").bind(pid, uid).first();
   if (!prof) return json({ error: "not found" }, 404);
+  if (action === "history") {
+    if (method !== "GET") return text("method not allowed", 405);
+    return json(await historyFor(env, pid, now));
+  }
   if (method !== "POST") return text("method not allowed", 405);
 
   if (!action) {   // update name, settings and channels
@@ -151,19 +263,45 @@ export async function handleParentKids(request, env, route, method, account) {
       db.prepare("DELETE FROM profile_channels WHERE profile_id = ?1").bind(pid),
       ...channels.map(c => db.prepare("INSERT INTO profile_channels (profile_id, cid) VALUES (?1, ?2)").bind(pid, c)),
     ]);
+    warm(pid);
     return json({ ok: true });
   }
   if (action === "delete") {
     await db.batch(deleteProfileStatements(db, pid));
     return json({ ok: true });
   }
-  if (action === "extra") {   // "Add 15 minutes" for today only
+  const { day } = dayOf(now, env.TIMEZONE || "Europe/London");
+  if (action === "extra") {   // "Add 15 minutes" for today only. Also undoes End now.
     const body = await readBody(request, 256);
-    const minutes = int(body.minutes, 1, 240, 15);
-    const { day } = dayOf(now, env.TIMEZONE || "Europe/London");
-    await db.prepare("INSERT INTO kid_extra (profile_id, day, minutes) VALUES (?1, ?2, ?3) " +
-      "ON CONFLICT (profile_id, day) DO UPDATE SET minutes = MIN(minutes + excluded.minutes, 600)").bind(pid, day, minutes).run();
+    await db.batch(addTime(db, pid, day, int(body.minutes, 1, 240, 15)));
     return json({ today: await todayFor(db, pid, JSON.parse(prof.settings), env, now) });
+  }
+  if (action === "end") {   // End now: no more watching today, on any device (until a parent adds time)
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO kid_end (profile_id, day) VALUES (?1, ?2)").bind(pid, day),
+      db.prepare("UPDATE kid_asks SET status = 'no', answered = ?3 WHERE profile_id = ?1 AND day = ?2 AND status = 'open'").bind(pid, day, now),
+    ]);
+    return json({ today: await todayFor(db, pid, JSON.parse(prof.settings), env, now) });
+  }
+  if (action === "hide") {   // hide (or show again) one video for this child
+    const body = await readBody(request, 256);
+    if (!VIDEO_RE.test(body.v || "")) return json({ error: "video" }, 400);
+    await db.prepare(body.hidden === false ? "DELETE FROM kid_hidden WHERE profile_id = ?1 AND vid = ?2"
+      : "INSERT OR IGNORE INTO kid_hidden (profile_id, vid) VALUES (?1, ?2)").bind(pid, body.v).run();
+    return json({ ok: true });
+  }
+  if (action === "answer") {   // a parent's answer to a child's request for more time
+    const body = await readBody(request, 256);
+    const ask = await db.prepare("SELECT id, day, minutes, status FROM kid_asks WHERE id = ?1 AND profile_id = ?2")
+      .bind(String(body.id || ""), pid).first();
+    if (!ask) return json({ error: "not found" }, 404);
+    if (ask.status !== "open") return json({ error: "answered", status: ask.status }, 409);
+    const yes = body.answer === "yes" && ask.day === day;   // a request from an earlier day can only be closed
+    await db.batch([
+      db.prepare("UPDATE kid_asks SET status = ?2, answered = ?3 WHERE id = ?1").bind(ask.id, yes ? "yes" : "no", now),
+      ...(yes ? addTime(db, pid, day, ask.minutes) : []),
+    ]);
+    return json({ status: yes ? "yes" : "no", today: await todayFor(db, pid, JSON.parse(prof.settings), env, now) });
   }
   // handover: this device becomes the child's. Needs a PIN so it can be taken back.
   const pin = await db.prepare("SELECT fails FROM parent_pins WHERE user_id = ?1").bind(uid).first();
@@ -189,18 +327,38 @@ export async function handleChild(request, env, url, route, method, account) {
       "SELECT w.vid AS vid, w.seconds AS seconds, COALESCE(v.title, '') AS title FROM watch_log w " +
       "LEFT JOIN channel_videos v ON v.vid = w.vid WHERE w.profile_id = ?1 AND w.day = ?2 ORDER BY w.rowid",
     ).bind(kid.id, today.day).all();
+    const ask = await db.prepare("SELECT id, minutes, status FROM kid_asks WHERE profile_id = ?1 AND day = ?2 ORDER BY created DESC LIMIT 1")
+      .bind(kid.id, today.day).first();
     return json({
       child: { name: kid.name, color: settings.color, sessions: settings.sessions, skip: settings.skip, longest: settings.longest },
       ready: !!env.YT_API_KEY,
       today,
+      ask: ask ? { status: ask.status, minutes: ask.minutes } : null,
       watched: (results || []).map(r => ({ id: r.vid, title: r.title, seconds: Math.round(r.seconds) })),
     });
+  }
+
+  if (route === "/kid/ask" && method === "POST") {   // ask a parent for more time today
+    const body = await readBody(request, 256);
+    const today = await todayFor(db, kid.id, settings, env, now);
+    if (today.reason) return json({ error: today.reason }, 409);   // ended by a parent, or outside watching hours
+    const { results } = await db.prepare("SELECT id, minutes, status FROM kid_asks WHERE profile_id = ?1 AND day = ?2 ORDER BY created DESC")
+      .bind(kid.id, today.day).all();
+    const asks = results || [];
+    if (asks[0] && asks[0].status === "open") return json({ ask: { status: "open", minutes: asks[0].minutes } });
+    if (asks.length >= ASKS_PER_DAY) return json({ error: "too many" }, 429);
+    const minutes = int(body.minutes, 5, 60, 15);
+    await db.prepare("INSERT INTO kid_asks (id, profile_id, day, minutes, status, created) VALUES (?1, ?2, ?3, ?4, 'open', ?5)")
+      .bind(randomHex(16), kid.id, today.day, minutes, now).run();
+    log("kid_ask");
+    return json({ ask: { status: "open", minutes } });
   }
 
   if (route === "/kid/videos") {
     if (!env.YT_API_KEY) return json({ error: "setup", items: [] }, 503);
     const today = await todayFor(db, kid.id, settings, env, now);
     const fits = Math.min(today.remaining, int(url.searchParams.get("fits"), 0, 86400, today.remaining));
+    if (fits < MIN_VIDEO_S) return json({ fits, today, items: [] });
     await refreshFeeds(env, kid.id, now);
     const items = await fittingVideos(env, kid.id, settings, fits, now);
     return json({ fits, today, items });
@@ -211,15 +369,24 @@ export async function handleChild(request, env, url, route, method, account) {
     const played = int(body.played, 0, 35, 0);
     const v = VIDEO_RE.test(body.v || "") ? body.v : null;
     const { day } = dayOf(now, env.TIMEZONE || "Europe/London");
+    const pos = Number(body.pos), dur = Number(body.dur);
+    const okPos = Number.isFinite(pos) && Number.isFinite(dur) && dur > 0 && dur < 86400 && pos >= 0 && pos <= dur + 5;
+    // Skipped ahead (only possible when a parent allowed it): for the parent's history, not the budget
+    const skipped = settings.skip ? int(body.skipped, 0, okPos ? Math.round(dur) : 0, 0) : 0;
     const writes = [];
     if (v && played > 0) {
       writes.push(db.prepare("INSERT INTO watch_log (profile_id, day, vid, seconds) VALUES (?1, ?2, ?3, ?4) " +
         "ON CONFLICT (profile_id, day, vid) DO UPDATE SET seconds = seconds + excluded.seconds").bind(kid.id, day, v, played));
     }
+    if (v && okPos && (played > 0 || skipped > 0)) {
+      writes.push(db.prepare("INSERT INTO watch_detail (profile_id, day, vid, skipped, reached, dur) VALUES (?1, ?2, ?3, ?4, ?5, ?6) " +
+        "ON CONFLICT (profile_id, day, vid) DO UPDATE SET skipped = MIN(skipped + excluded.skipped, excluded.dur), " +
+        "reached = MAX(reached, excluded.reached), dur = excluded.dur")
+        .bind(kid.id, day, v, skipped, Math.round(Math.min(pos, dur)), Math.round(dur)));
+    }
     if (writes.length) await db.batch(writes);
     // Progress, so part-watched videos resume and finished ones drop off the list
-    const pos = Number(body.pos), dur = Number(body.dur);
-    if (v && Number.isFinite(pos) && Number.isFinite(dur) && dur > 0 && pos >= 0 && pos <= dur + 5) {
+    if (v && okPos) {
       const kind = classify(pos, dur);
       if (kind) await saveItems(db, kid.id, [{ v, t: kind === "seen" ? 0 : Math.round(pos), d: Math.round(dur), seen: kind === "seen" ? 1 : 0 }], now);
     }
@@ -254,12 +421,12 @@ export async function handleChild(request, env, url, route, method, account) {
 }
 
 /** Reads the feeds of a few of the child's channels that haven't been read in the last hour. */
-async function refreshFeeds(env, profileId, now) {
+async function refreshFeeds(env, profileId, now, max = FEEDS_PER_CALL) {
   const { results } = await env.DB.prepare(
     "SELECT pc.cid AS cid, COALESCE(f.fetched, 0) AS fetched FROM profile_channels pc " +
     "LEFT JOIN channel_feeds f ON f.cid = pc.cid WHERE pc.profile_id = ?1 ORDER BY fetched",
   ).bind(profileId).all();
-  const stale = (results || []).filter(r => now - r.fetched > FEED_STALE_MS).slice(0, FEEDS_PER_CALL);
+  const stale = (results || []).filter(r => now - r.fetched > FEED_STALE_MS).slice(0, max);
   await Promise.all(stale.map(async r => {
     const feed = await fetchChannelFeed(r.cid);
     if (feed.xml) await storeFeed(env.DB, r.cid, parseFeedEntries(feed.xml), now);
@@ -277,6 +444,7 @@ export async function fittingVideos(env, profileId, settings, fits, now = Date.n
     "m.dur AS dur, m.age AS age, m.fetched AS mf, p.t AS t, p.seen AS seen, p.updated AS pu " +
     "FROM channel_videos cv JOIN profile_channels pc ON pc.cid = cv.cid AND pc.profile_id = ?1 " +
     "LEFT JOIN video_meta m ON m.vid = cv.vid LEFT JOIN progress p ON p.user = ?1 AND p.vid = cv.vid " +
+    "WHERE NOT EXISTS (SELECT 1 FROM kid_hidden h WHERE h.profile_id = ?1 AND h.vid = cv.vid) " +
     "ORDER BY cv.published DESC LIMIT 300",
   ).bind(profileId).all();
   const rows = results || [];

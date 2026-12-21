@@ -64,7 +64,7 @@ API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or a
 
 | Route | Who | Returns |
 | --- | --- | --- |
-| `/api/config` | public | `{liveHost, watchUrl, sync, accounts}` (not sensitive) |
+| `/api/config` | public | `{liveHost, watchUrl, sync, accounts, kids}` (not sensitive) |
 | `/api/check` | any | `ok` if the passcode or session is valid |
 | `/api/feed?id=UC...` | any | A channel's feed (XML) |
 | `/api/resolve?handle=@name` | any | `{id, name, avatar}` for a channel handle |
@@ -78,8 +78,30 @@ API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or a
 | `POST /api/account/delete` | account | `{password}`: deletes the account and everything synced to it |
 | `GET /api/sync?since=MS` | account | Changes since then: `{now, more, items: [{v, t, d, seen, u}], kv: [{k, v, u}]}` |
 | `POST /api/sync` | account | Saves up to 200 progress items `{v, t, d, seen}` and 200 `kv` entries `{k, v}` (channels, links, settings) |
-| `POST /api/handoff` | account | `{token, exp}`: a 12-hour token for one video, for the Safari player |
+| `POST /api/handoff` | any | `{token, exp}`: a 12-hour token for one video, for the Safari player (a passcode's token plays but doesn't save progress) |
 | `GET/POST /api/progress` | hand-off token | Reads or saves progress for the token's video (`Authorization: Bearer <token>`) |
+
+Children's profiles. "Parent" is an account session; "child" is a device handed to a child, which can use only `/check`, `/me` and these child routes:
+
+| Route | Who | Does |
+| --- | --- | --- |
+| `GET /api/profiles` | parent | Children with settings, channels, today's time and open requests; whether a PIN is set |
+| `POST /api/profiles` | parent | `{name, settings, channels}`: adds a child |
+| `POST /api/profiles/<id>` | parent | Updates a child's name, settings and channels |
+| `POST /api/profiles/<id>/handover` | parent | This device becomes the child's (needs a parent PIN) |
+| `POST /api/profiles/<id>/extra` | parent | `{minutes}`: extra time today; also undoes End now |
+| `POST /api/profiles/<id>/end` | parent | End now: no more watching today, on any device |
+| `GET /api/profiles/<id>/history` | parent | The last 7 days: per video, time played, how far it got, time skipped ahead; hidden videos |
+| `POST /api/profiles/<id>/hide` | parent | `{v, hidden}`: hides a video from this child, or shows it again |
+| `POST /api/profiles/<id>/answer` | parent | `{id, answer: "yes" or "no"}`: answers a request for more time |
+| `POST /api/profiles/<id>/delete` | parent | Deletes the child and everything recorded for them |
+| `GET /api/asks` | parent | Today's open requests for more time, across all children |
+| `POST /api/pin` | parent | `{password, pin}`: sets the parent PIN |
+| `GET /api/kid/state` | child | Name, settings, today's time (and why it's stopped, if it has), the latest request, what was watched |
+| `GET /api/kid/videos?fits=SECONDS` | child | Up to 12 videos that fit |
+| `POST /api/kid/tick` | child | `{v, played, pos, dur, skipped}` every 30 seconds of playing; returns today's time |
+| `POST /api/kid/ask` | child | `{minutes}`: asks a parent for more time (3 times a day at most) |
+| `POST /api/kid/exit` | child | `{pin}` or `{password}`: the device is the parent's again |
 
 ## Set it up from scratch
 
@@ -173,10 +195,17 @@ Give each friend their own passcode (add it to `PASSCODES`, comma-separated). Th
 Needs an account and a YouTube Data API key (below). In **Channels → Children**:
 
 1. **Set a parent PIN** (4 to 8 digits; setting it needs your account password). It's the same on every device.
-2. **Add a child**: a name and colour, daily watch time for school days and weekends, the session lengths they can pick, the longest single video, whether they can skip ahead, and which of your channels they can watch. Add as many children as you like.
+2. **Add a child**: a name and colour, daily watch time for school days and weekends, the session lengths they can pick, optional watching hours (for example 7am to 7:30pm on school days), the longest single video, whether they can skip ahead, and which of your channels they can watch. Add as many children as you like.
 3. **Hand this device to…** turns the device into that child's until you take it back with your PIN (or your account password).
 
-On a child's device, GoodTube asks how long they want to watch, then shows up to 12 videos from their channels that fit in that time, part-watched ones first. YouTube's own controls are hidden and replaced with Play/Pause, back 10 seconds, captions and full screen; skipping ahead is undone unless you allowed it, and speed is fixed at normal. Only time actually spent playing counts. If a rewind means a video won't finish in time, a notice says so straight away, and playback stops at the limit. When the session or the day's time runs out, a "That's it" screen lists what they watched. **+15 min today** on the Children page adds time for today only; unused time doesn't carry over.
+On a child's device, GoodTube asks how long they want to watch, then shows up to 12 videos from their channels that fit in that time, part-watched ones first. YouTube's own controls are hidden and replaced with Play/Pause, back 10 seconds, captions and full screen; skipping ahead is undone unless you allowed it, and speed is fixed at normal. Only time actually spent playing counts. If a rewind means a video won't finish in time, a notice says so straight away, and playback stops at the limit. When the session or the day's time runs out, a "That's it" screen lists what they watched. Outside the watching hours the device says when videos start, or that they're finished for today, and a video playing at the end of the hours stops then.
+
+**From your own phone**, on each child under Children:
+
+- **+15 min today** adds time for today only; unused time doesn't carry over.
+- **End now** stops watching for today on any device the child has (a playing video stops within half a minute). +15 min today undoes it.
+- **History** shows the last 7 days: each video, how long it is, how much was watched, whether it was finished and any time skipped ahead (if you allow skipping). **Hide** keeps a video off that child's list from then on; hidden videos are listed at the bottom with **Show** to bring them back.
+- **Requests.** When a child's time for the day runs out, they can tap **Ask for 15 more minutes** (up to 3 times a day). The request appears at the top of GoodTube on any device where you're signed in (it checks every minute while the app is open) and on the child's card, with **Yes** and **Not today**. The child's device updates by itself with the answer. GoodTube doesn't send push notifications, so you'll only see a request while GoodTube is open.
 
 **How it's enforced.** Handing over swaps the device's account session for a child session that can only use the child routes: the Worker builds the video list, counts the time, and refuses everything else (adding channels, playing links, sync, settings). Clearing the app's data on the device signs it out completely, and getting back in needs your password. Ten wrong PINs lock the PIN until the account password is used. Changes to a child's settings apply on their device straight away.
 
@@ -239,7 +268,7 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 
 ## Privacy
 
-There are no analytics. With a passcode, channels, tags, settings and progress stay in your browser. With an account, your own Cloudflare D1 database stores your username, a salted PBKDF2 hash of your password (never the password), the hashes of your session cookies, and what you sync: channel IDs, names and tags, played links, video IDs with positions and watched marks, and your speed and Ad Skip settings. For children's profiles it also stores each child's name, settings and channels, a hash of your parent PIN, and how many seconds of which videos each child watched each day. Deleting a child's profile removes its history; deleting your account removes all of it. Video titles, lengths and age ratings looked up from YouTube are public data, shared across all accounts on your GoodTube. Your Worker sees the channel IDs and video IDs the app asks for, and its logs record failed passcode and password attempts (not what was tried). SponsorBlock lookups send only a short hash prefix of the video ID. Videos are played by YouTube's embedded player, which is subject to YouTube's own terms and privacy policy.
+There are no analytics. With a passcode, channels, tags, settings and progress stay in your browser. With an account, your own Cloudflare D1 database stores your username, a salted PBKDF2 hash of your password (never the password), the hashes of your session cookies, and what you sync: channel IDs, names and tags, played links, video IDs with positions and watched marks, and your speed and Ad Skip settings. For children's profiles it also stores each child's name, settings and channels, a hash of your parent PIN, how many seconds of which videos each child watched each day (with how far into each video they got and any time skipped ahead), videos you've hidden, and their requests for more time. History older than 7 days isn't shown, but stays stored until you delete the child. Deleting a child's profile removes its history; deleting your account removes all of it. Video titles, lengths and age ratings looked up from YouTube are public data, shared across all accounts on your GoodTube. Your Worker sees the channel IDs and video IDs the app asks for, and its logs record failed passcode and password attempts (not what was tried). SponsorBlock lookups send only a short hash prefix of the video ID. Videos are played by YouTube's embedded player, which is subject to YouTube's own terms and privacy policy.
 
 ## Fragility, honestly
 

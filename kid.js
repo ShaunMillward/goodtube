@@ -3,7 +3,7 @@
 // controls. Time is counted from actual playing and reported every 30 seconds ("ticks"); the server keeps
 // the total, so reloading the page or clearing its data doesn't reset anything.
 
-import { load, save, isVid, makeSkipper } from "./shared.js";
+import { load, save, isVid, makeSkipper, timeOfDay } from "./shared.js";
 
 const API = "/api";
 const $ = id => document.getElementById(id);
@@ -17,6 +17,10 @@ let watched = [];              // today's videos, for the finished screen
 let player = null, current = null, ytReady = null;
 let playing = false, lastNow = 0, unsent = 0, lastPos = 0, jumpOkUntil = 0, warned = false, everPlayed = false;
 let secTimer = null, tickTimer = null, ccOn = false;
+let today = null;              // the server's view of today: {remaining, reason, opens, closes, ...}
+let ask = null;                // today's latest request for more time: {status, minutes}
+let skippedUnsent = 0;         // seconds skipped ahead (when a parent allows it), for their history
+let waitTimer = null;          // checks back with the server while a finished screen is showing
 
 const mk = (tag, cls, text, fn) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (fn) e.onclick = fn; return e; };
 const minsText = s => { const m = Math.max(0, Math.ceil(s / 60)); return `${m} minute${m === 1 ? "" : "s"}`; };
@@ -34,7 +38,11 @@ async function api(path, body) {
 }
 
 function showLeft() {
-  $("left").textContent = budgetLeft > 0 ? `${minsText(budgetLeft)} left today` : "No time left today";
+  // Say "until 7:30pm" when the watching hours, not the daily budget, are what will end today's watching
+  const byHours = today && today.closes && today.remaining < today.budget - today.used;
+  const why = today && today.reason;
+  $("left").textContent = why === "early" ? `Starts at ${timeOfDay(today.opens)}` : why === "late" ? "Finished for today"
+    : why === "ended" ? "No more today" : budgetLeft >= 1 ? `${minsText(budgetLeft)} left ${byHours ? `(until ${timeOfDay(today.closes)})` : "today"}` : "No time left today";
   if (sessionLeft > 0 && sessionLeft < budgetLeft) {
     const s = mk("small", "", `${minsText(sessionLeft)} left in this session`); $("left").append(s);
   }
@@ -44,7 +52,8 @@ function showLeft() {
 function screen(...nodes) { const m = $("main"); m.textContent = ""; m.append(...nodes); scrollTo(0, 0); }
 
 function showPick() {
-  sessionLeft = 0; showLeft();
+  sessionLeft = 0; showLeft(); stopWaiting();
+  if (today && today.reason) return showFinished(today.reason);
   if (budgetLeft < 60) return showFinished("day");
   const mins = Math.floor(budgetLeft / 60);
   const choices = child.sessions.filter(m => m <= mins);
@@ -64,7 +73,8 @@ function startSession(seconds) {
 async function loadList() {
   showLeft();
   const fits = Math.floor(Math.min(sessionLeft, budgetLeft));
-  if (fits < 60) return showFinished(budgetLeft < 60 ? "day" : "session");
+  if (fits < 60) return showFinished(endReason());
+  stopWaiting();
   screen(mk("p", "note", "Finding videos that fit…"));
   let d;
   try {
@@ -86,21 +96,66 @@ async function loadList() {
   screen(mk("h2", "", "Pick a video"), mk("p", "note", `These all fit in your ${minsText(fits)}.`), grid);
 }
 
+/** Why watching stopped: the server's reason (ended, early, late) if there is one, else the day or the session ran out. */
+const endReason = () => (today && today.reason) || (budgetLeft < 60 ? "day" : "session");
+
 function showFinished(why) {
   sessionLeft = 0; showLeft();
   const box = mk("div", "done");
-  const title = why === "day" ? "That's it for today" : why === "nothing" ? "Nothing else fits" : "That's your session";
-  const text = why === "day" ? "You've used today's watch time. See you tomorrow!"
-    : why === "nothing" ? `None of your videos fit in the time left. You have ${minsText(budgetLeft)} left today.`
-      : `You have ${minsText(budgetLeft)} left today.`;
-  box.append(mk("h2", "", title), mk("p", "note", text));
+  const titles = { day: "That's it for today", nothing: "Nothing else fits", session: "That's your session", ended: "That's it for today", early: "Not yet", late: "Time to rest" };
+  const texts = {
+    day: "You've used today's watch time. See you tomorrow!",
+    nothing: `None of your videos fit in the time left. You have ${minsText(budgetLeft)} left today.`,
+    session: `You have ${minsText(budgetLeft)} left today.`,
+    ended: "A grown-up has finished watching for today.",
+    early: `Videos start at ${timeOfDay(today && today.opens)}.`,
+    late: "Videos are back tomorrow. Sleep well!",
+  };
+  box.append(mk("h2", "", titles[why] || titles.session), mk("p", "note", texts[why] || texts.session));
+  if (why === "day") box.append(askBlock());
   if (watched.length) {
     const ul = mk("ul");
     for (const w of watched) { const m = Math.max(1, Math.round(w.seconds / 60)); ul.append(mk("li", "", `${w.title || "A video"} · ${m} minute${m === 1 ? "" : "s"}`)); }
     box.append(mk("p", "", "Today you watched:"), ul);
   }
-  if (why !== "day" && budgetLeft >= 60) box.append(mk("button", "pill", "Choose another session", showPick));
+  if ((why === "session" || why === "nothing") && budgetLeft >= 60) box.append(mk("button", "pill", "Choose another session", showPick));
   screen(box);
+  // Keep checking: a parent may add time, answer a request, or the watching hours may start
+  if (why !== "session" && why !== "nothing") startWaiting(ask && ask.status === "open" ? 15000 : 60000);
+}
+
+/** "Ask for 15 more minutes", or how the last request went. */
+function askBlock() {
+  const box = mk("div", "ask");
+  if (ask && ask.status === "open") box.append(mk("p", "note", `You asked for ${ask.minutes} more minutes. Waiting for a grown-up…`));
+  else {
+    if (ask && ask.status === "no") box.append(mk("p", "note", "A grown-up said not today."));
+    const b = mk("button", "pill", "Ask for 15 more minutes", async () => {
+      b.disabled = true;
+      try {
+        const r = await api("/kid/ask", { minutes: 15 });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) { ask = d.ask; return showFinished("day"); }
+        box.append(mk("p", "note", r.status === 429 ? "You've asked enough times today." : "You can't ask right now."));
+      } catch (e) { if (e.message !== "not a child session") box.append(mk("p", "err", "Couldn't send that. Try again.")); }
+    });
+    box.append(b);
+  }
+  return box;
+}
+
+function stopWaiting() { clearInterval(waitTimer); waitTimer = null; }
+function startWaiting(ms) {
+  stopWaiting();
+  waitTimer = setInterval(async () => {
+    if (document.hidden || player) return;
+    const before = ask && ask.status;
+    try { await refreshState(); } catch { return; }
+    if (!today.reason && budgetLeft >= 60) {
+      if (before === "open" && ask && ask.status === "yes") notice(`Yes! You have ${ask.minutes} more minutes.`, 6000);
+      showPick();
+    } else if (ask && before !== ask.status) showFinished(endReason());
+  }, ms);
 }
 
 // ---- Player: YouTube's own controls are hidden; ours have no skip-ahead unless a parent allowed it ----
@@ -137,21 +192,25 @@ async function tick(final) {
 async function sendTick() {
   const played = Math.min(35, Math.round(unsent));
   unsent -= played;
+  const skipped = Math.round(skippedUnsent); skippedUnsent = 0;
   const pos = player && player.getCurrentTime ? player.getCurrentTime() : 0;
   const dur = player && player.getDuration ? player.getDuration() : 0;
   try {
-    const r = await api("/kid/tick", { v: current.id, played, pos, dur });
+    const r = await api("/kid/tick", { v: current.id, played, pos, dur, skipped });
     if (r.ok) {
       const d = await r.json();
-      budgetLeft = Math.min(budgetLeft, d.today.remaining - unsent);   // the server's count wins if it's lower
+      today = d.today;
+      budgetLeft = Math.min(budgetLeft, d.today.remaining - Math.max(0, unsent));   // the server's count wins if it's lower (End now, bedtime)
     }
-  } catch { unsent += played; }   // offline: send it next time
+  } catch { unsent += played; skippedUnsent += skipped; }   // offline: send it next time
 }
 
 async function play(v) {
-  current = v; warned = false; everPlayed = false; playing = false; unsent = 0; lastPos = v.t || 0;
+  current = v; warned = false; everPlayed = false; playing = false; unsent = 0; skippedUnsent = 0; lastPos = v.t || 0;
+  stopWaiting();
   $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true;
-  $("slot").innerHTML = '<div id="yt"></div>';
+  $("slot").innerHTML = '<div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div>';
+  for (const g of $("slot").querySelectorAll(".guard")) g.onclick = () => { if (player && player.playVideo && !playing) player.playVideo(); };
   await loadYT();
   skipper.load(v.id);
   player = new window.YT.Player("yt", {
@@ -179,8 +238,11 @@ function everySecond() {
   accrue();
   if (playing) skipper.check();
   const pos = player.getCurrentTime(), dur = player.getDuration() || current.dur;
-  // No skipping ahead: a jump forward that wasn't Ad Skip's is undone
-  if (!child.skip && pos > lastPos + 4 && performance.now() > jumpOkUntil) { player.seekTo(lastPos, true); notice("Skipping ahead is turned off"); return; }
+  // No skipping ahead: a jump forward that wasn't Ad Skip's is undone. If skipping is allowed, it's noted for the parent.
+  if (pos > lastPos + 4 && performance.now() > jumpOkUntil) {
+    if (!child.skip) { player.seekTo(lastPos, true); notice("Skipping ahead is turned off"); return; }
+    skippedUnsent += pos - lastPos;
+  }
   lastPos = pos;
   const timeLeft = Math.min(sessionLeft, budgetLeft), videoLeft = dur - pos;
   $("tl").textContent = `${clock(timeLeft)} left`;
@@ -207,7 +269,7 @@ async function closePlayer() {
   await refreshState();
 }
 async function finishVideo() { await closePlayer(); loadList(); }
-async function stopForTime() { await closePlayer(); showFinished(budgetLeft < 60 ? "day" : "session"); }
+async function stopForTime() { await closePlayer(); showFinished(endReason()); }
 
 $("pp").onclick = () => { if (!player) return; if (playing) player.pauseVideo(); else player.playVideo(); };
 $("back10").onclick = () => { if (!player) return; const p = Math.max(0, player.getCurrentTime() - 10); lastPos = p; player.seekTo(p, true); };
@@ -249,8 +311,8 @@ $("pinOk").onclick = async () => {
 async function refreshState() {
   const r = await api("/kid/state");
   const d = await r.json();
-  child = d.child; watched = d.watched || [];
-  budgetLeft = d.today.remaining - unsent;
+  child = d.child; watched = d.watched || []; today = d.today; ask = d.ask;
+  budgetLeft = Math.max(0, d.today.remaining - Math.max(0, unsent));
   $("name").textContent = child.name;
   $("dot").textContent = (child.name || "?").slice(0, 1).toUpperCase();
   $("dot").style.background = COLORS[child.color] || COLORS.green;

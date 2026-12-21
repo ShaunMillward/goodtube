@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect, eachCase } from "./expect.js";
-import { parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv } from "../shared.js";
+import { timeOfDay, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv } from "../shared.js";
 
 describe("parseVid", () => {
   eachCase(it, [
@@ -121,5 +121,16 @@ describe("account sync of channels, links and settings", () => {
     const p = projectKv(state);
     const { state: s } = applyKv({ channels: [], linked: [] }, Object.entries(p).map(([k, v]) => ({ k, v })));
     expect(projectKv(s)).toEqual(p);
+  });
+});
+
+describe("timeOfDay", () => {
+  it("writes minutes after midnight the way people say them", () => {
+    expect(timeOfDay(420)).toBe("7am");
+    expect(timeOfDay(1170)).toBe("7:30pm");
+    expect(timeOfDay(720)).toBe("12pm");
+    expect(timeOfDay(5)).toBe("12:05am");
+    expect(timeOfDay(1440)).toBe("midnight");
+    expect(timeOfDay(0)).toBe("midnight");
   });
 });

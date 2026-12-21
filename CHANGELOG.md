@@ -2,7 +2,20 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
-## [2.5] - 2026-12-21
+## [2.6] - 2026-12-21
+
+### Added
+- Watching hours per child (school days and weekends): outside them a child's device says when videos start, and a video playing at the end of them stops.
+- End now: stop watching for today on every device a child has. +15 min today undoes it.
+- History per child for the last 7 days: each video's length, time watched, whether it was finished, and any time skipped ahead.
+- Hide a single video from a child, from their history; Show brings it back.
+- Ask for 15 more minutes: a child can ask when their time runs out (3 times a day). The request appears at the top of the parent's app and on the child's card, and the child's device updates with the answer.
+
+### Changed
+- Saving a child's profile gets their channels' newest videos and lengths ready straight away, so their first list isn't short.
+- Before a child's first tap on Play, YouTube's title bar and logo are covered, leaving only the play button.
+
+
 
 ### Added
 - Children's profiles, replacing kids mode: each child has their own channels, a daily watch time (school days and weekends), the session lengths they can choose, a longest-video limit and an optional skip-ahead allowance.

@@ -217,9 +217,18 @@ describe("helpers", () => {
   it("dayOf uses the household's time zone and spots weekends", () => {
     // 2026-12-19 23:30 UTC is still Saturday in London, already Sunday in Tokyo
     const t = Date.UTC(2026, 11, 19, 23, 30);
-    expect(dayOf(t, "Europe/London")).toEqual({ day: "2026-12-19", weekend: true });
-    expect(dayOf(t, "Asia/Tokyo")).toEqual({ day: "2026-12-20", weekend: true });
-    expect(dayOf(Date.UTC(2026, 11, 21, 12), "Europe/London")).toEqual({ day: "2026-12-21", weekend: false });
+    expect(dayOf(t, "Europe/London")).toEqual({ day: "2026-12-19", weekend: true, secs: 23 * 3600 + 30 * 60 });
+    expect(dayOf(t, "Asia/Tokyo")).toEqual({ day: "2026-12-20", weekend: true, secs: 8 * 3600 + 30 * 60 });
+    expect(dayOf(Date.UTC(2026, 11, 21, 12), "Europe/London")).toEqual({ day: "2026-12-21", weekend: false, secs: 12 * 3600 });
+    expect(dayOf(Date.UTC(2026, 6, 1, 23, 15), "Europe/London").secs).toBe(15 * 60);   // BST: 00:15 the next day
+  });
+  it("cleanSettings keeps sensible watching hours and drops the rest", () => {
+    const h = { weekday: [420, 1170], weekend: [480, 1200] };
+    expect(cleanSettings({ hours: h }).hours).toEqual(h);
+    expect(cleanSettings({ hours: { weekday: [1170, 420], weekend: [480, 1200] } }).hours).toBeNull();   // backwards
+    expect(cleanSettings({ hours: { weekday: [420, 1170] } }).hours).toBeNull();                         // half set
+    expect(cleanSettings({ hours: { weekday: ["x", null], weekend: [0, 1440] } }).hours).toBeNull();
+    expect(cleanSettings({ hours: "always" }).hours).toBeNull();
   });
   it("parseDuration reads YouTube's ISO 8601 lengths", () => {
     expect(parseDuration("PT1H2M3S")).toBe(3723);
@@ -232,5 +241,172 @@ describe("helpers", () => {
     const xml = "<feed><entry><yt:videoId>aaaaaaaaaaa</yt:videoId><title>Tom &amp; Jerry</title><author><name>A</name></author><published>2026-01-01</published></entry>" +
       "<entry><yt:videoId>bad</yt:videoId></entry></feed>";
     expect(parseFeedEntries(xml)).toEqual([{ vid: "aaaaaaaaaaa", title: "Tom & Jerry", author: "A", published: "2026-01-01" }]);
+  });
+});
+
+// ---------- phase 2: hours, End now, history, hidden videos, requests for more time ----------
+
+/** Minutes after midnight in London right now, as the Worker sees it. */
+const nowMins = () => Math.floor(dayOf(Date.now(), "Europe/London").secs / 60);
+async function childOf(settings = {}) {
+  const cookie = await signup();
+  const id = await addChild(cookie, { settings: { weekday: 60, weekend: 60, ...settings } });
+  await setPin(cookie);
+  const { child } = await handOver(cookie, id);
+  const parent = cookieFrom(await call("/api/login", { method: "POST", body: { username: "parent", password: "correct horse battery" } }));
+  return { parent, child, id };
+}
+const state = async child => (await call("/api/kid/state", { cookie: child })).json();
+
+describe("watching hours", () => {
+  it("before the hours start: nothing to watch, and says when it opens", async () => {
+    const m = nowMins();
+    if (m > 1430) return;   // too close to midnight to make a window that starts later today
+    const span = [m + 5, 1440];
+    const { child } = await childOf({ hours: { weekday: span, weekend: span } });
+    fakeYouTube();
+    const d = await state(child);
+    expect(d.today).toMatchObject({ remaining: 0, reason: "early", opens: m + 5 });
+    expect((await (await call("/api/kid/videos?fits=3600", { cookie: child })).json()).items).toEqual([]);
+  });
+  it("after the hours end: nothing to watch", async () => {
+    const m = nowMins();
+    if (m < 2) return;
+    const span = [0, m - 1];
+    const { child } = await childOf({ hours: { weekday: span, weekend: span } });
+    expect((await state(child)).today).toMatchObject({ remaining: 0, reason: "late" });
+  });
+  it("during the hours: time left never runs past the end of them", async () => {
+    const m = nowMins();
+    if (m > 1430) return;
+    const span = [0, m + 5];
+    const { child } = await childOf({ hours: { weekday: span, weekend: span } });
+    const t = (await state(child)).today;
+    expect(t.reason).toBeNull();
+    expect(t.closes).toBe(m + 5);
+    expect(t.remaining <= 5 * 60).toBe(true);
+    expect(t.remaining > 4 * 60 - 1).toBe(true);
+  });
+});
+
+describe("End now and extra time", () => {
+  it("End now stops today on the child's device, and adding time undoes it", async () => {
+    const { parent, child, id } = await childOf();
+    expect((await call(`/api/profiles/${id}/end`, { cookie: parent, method: "POST", body: {} })).status).toBe(200);
+    expect((await state(child)).today).toMatchObject({ remaining: 0, reason: "ended" });
+    // a tick after End now still answers with nothing left, so a playing video stops
+    const tk = await call("/api/kid/tick", { cookie: child, method: "POST", body: { v: vid("fits600"), played: 30, pos: 30, dur: 600 } });
+    expect((await tk.json()).today.remaining).toBe(0);
+    await call(`/api/profiles/${id}/extra`, { cookie: parent, method: "POST", body: { minutes: 15 } });
+    const t = (await state(child)).today;
+    expect(t.reason).toBeNull();
+    expect(t.remaining).toBe(75 * 60 - 30);
+  });
+  it("a child's device can't end or add time itself", async () => {
+    const { child, id } = await childOf();
+    expect((await call(`/api/profiles/${id}/end`, { cookie: child, method: "POST", body: {} })).status).toBe(403);
+    expect((await call(`/api/profiles/${id}/extra`, { cookie: child, method: "POST", body: {} })).status).toBe(403);
+  });
+});
+
+describe("history and hidden videos", () => {
+  it("records time played, how far it got and skips (only when skipping is allowed)", async () => {
+    const { parent, child, id } = await childOf({ skip: true });
+    fakeYouTube();
+    await call("/api/kid/videos?fits=3600", { cookie: child });   // stores titles and lengths
+    await call("/api/kid/tick", { cookie: child, method: "POST", body: { v: vid("fits600"), played: 30, pos: 30, dur: 600 } });
+    await call("/api/kid/tick", { cookie: child, method: "POST", body: { v: vid("fits600"), played: 30, pos: 360, dur: 600, skipped: 300 } });
+    const h = await (await call(`/api/profiles/${id}/history`, { cookie: parent })).json();
+    expect(h.days.length).toBe(1);
+    expect(h.days[0].seconds).toBe(60);
+    expect(h.days[0].videos).toEqual([{ id: vid("fits600"), title: "fits600 & co", author: "Kid Chan", seconds: 60, reached: 360, dur: 600, skipped: 300, hidden: false }]);
+  });
+  it("ignores reported skips when skipping is off, and caps them at the video's length", async () => {
+    const off = await childOf();
+    await call("/api/kid/tick", { cookie: off.child, method: "POST", body: { v: vid("fits600"), played: 30, pos: 300, dur: 600, skipped: 250 } });
+    const h = await (await call(`/api/profiles/${off.id}/history`, { cookie: off.parent })).json();
+    expect(h.days[0].videos[0].skipped).toBe(0);
+    expect(env.DB.raw.prepare("SELECT MAX(skipped) AS s FROM watch_detail").get().s).toBe(0);
+  });
+  it("history is the parent's own: another household and the child get nothing", async () => {
+    const { child, id } = await childOf();
+    const other = await signup("mallory");
+    expect((await call(`/api/profiles/${id}/history`, { cookie: other })).status).toBe(404);
+    expect((await call(`/api/profiles/${id}/history`, { cookie: child })).status).toBe(403);
+  });
+  it("a hidden video drops off the child's list and comes back when shown again", async () => {
+    const { parent, child, id } = await childOf();
+    fakeYouTube();
+    const list = async () => (await (await call("/api/kid/videos?fits=3600", { cookie: child })).json()).items.map(v => v.id);
+    expect(await list()).toContain(vid("fits600"));
+    await call(`/api/profiles/${id}/hide`, { cookie: parent, method: "POST", body: { v: vid("fits600") } });
+    expect(await list()).not.toContain(vid("fits600"));
+    const h = await (await call(`/api/profiles/${id}/history`, { cookie: parent })).json();
+    expect(h.hidden).toEqual([{ id: vid("fits600"), title: "fits600 & co" }]);
+    await call(`/api/profiles/${id}/hide`, { cookie: parent, method: "POST", body: { v: vid("fits600"), hidden: false } });
+    expect(await list()).toContain(vid("fits600"));
+    expect((await call(`/api/profiles/${id}/hide`, { cookie: parent, method: "POST", body: { v: "../../etc" } })).status).toBe(400);
+  });
+});
+
+describe("asking for more time", () => {
+  it("a child asks, the parent sees it and says yes, and the time is added", async () => {
+    const { parent, child, id } = await childOf();
+    const a = await (await call("/api/kid/ask", { cookie: child, method: "POST", body: { minutes: 15 } })).json();
+    expect(a.ask).toEqual({ status: "open", minutes: 15 });
+    // asking again while one is open doesn't make a second
+    await call("/api/kid/ask", { cookie: child, method: "POST", body: { minutes: 15 } });
+    const asks = (await (await call("/api/asks", { cookie: parent })).json()).asks;
+    expect(asks.length).toBe(1);
+    expect(asks[0]).toMatchObject({ minutes: 15, child: { id, name: "Ava" } });
+    const r = await (await call(`/api/profiles/${id}/answer`, { cookie: parent, method: "POST", body: { id: asks[0].id, answer: "yes" } })).json();
+    expect(r.status).toBe("yes");
+    expect((await state(child)).today.budget).toBe(75 * 60);
+    expect((await state(child)).ask).toEqual({ status: "yes", minutes: 15 });
+    expect((await call(`/api/profiles/${id}/answer`, { cookie: parent, method: "POST", body: { id: asks[0].id, answer: "yes" } })).status).toBe(409);
+  });
+  it("a no adds nothing, and a child can ask at most 3 times a day", async () => {
+    const { parent, child, id } = await childOf();
+    for (let i = 0; i < 3; i++) {
+      await call("/api/kid/ask", { cookie: child, method: "POST", body: {} });
+      const [ask] = (await (await call("/api/asks", { cookie: parent })).json()).asks;
+      await call(`/api/profiles/${id}/answer`, { cookie: parent, method: "POST", body: { id: ask.id, answer: "no" } });
+    }
+    expect((await call("/api/kid/ask", { cookie: child, method: "POST", body: {} })).status).toBe(429);
+    expect((await state(child)).today.budget).toBe(60 * 60);
+  });
+  it("can't ask after End now, and another household can't answer", async () => {
+    const { parent, child, id } = await childOf();
+    await call("/api/kid/ask", { cookie: child, method: "POST", body: {} });
+    const [ask] = (await (await call("/api/asks", { cookie: parent })).json()).asks;
+    const other = await signup("mallory");
+    expect((await call(`/api/profiles/${id}/answer`, { cookie: other, method: "POST", body: { id: ask.id, answer: "yes" } })).status).toBe(404);
+    await call(`/api/profiles/${id}/end`, { cookie: parent, method: "POST", body: {} });
+    expect((await (await call("/api/asks", { cookie: parent })).json()).asks).toEqual([]);   // End now closes open requests
+    expect((await call("/api/kid/ask", { cookie: child, method: "POST", body: {} })).status).toBe(409);
+  });
+  it("only a child's device can ask, and asks are removed with the profile", async () => {
+    const { parent, child, id } = await childOf();
+    expect((await call("/api/kid/ask", { cookie: parent, method: "POST", body: {} })).status).toBe(403);
+    await call("/api/kid/ask", { cookie: child, method: "POST", body: {} });
+    await call(`/api/profiles/${id}/hide`, { cookie: parent, method: "POST", body: { v: vid("fits600") } });
+    await call(`/api/profiles/${id}/end`, { cookie: parent, method: "POST", body: {} });
+    await call(`/api/profiles/${id}/delete`, { cookie: parent, method: "POST", body: {} });
+    for (const t of ["kid_asks", "kid_hidden", "kid_end", "watch_detail"]) expect(env.DB.raw.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n).toBe(0);
+  });
+});
+
+describe("getting a new child's channels ready", () => {
+  it("saving a profile reads its feeds and looks up lengths in the background", async () => {
+    const calls = fakeYouTube();
+    const waits = [];
+    const cookie = await signup();
+    await worker.fetch(new Request(BASE + "/api/profiles", {
+      method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ name: "Ava", channels: [CH] }),
+    }), env, { waitUntil: p => waits.push(p) });
+    await Promise.all(waits);
+    expect(calls.feed > 0).toBe(true);
+    expect(calls.api).toBe(1);
+    expect(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM video_meta").get().n).toBe(Object.keys(VIDS).length);
   });
 });

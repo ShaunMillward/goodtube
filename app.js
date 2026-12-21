@@ -1,7 +1,7 @@
-import { load, save, isVid, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv } from "./shared.js";
+import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv } from "./shared.js";
 
-const VERSION = "2.5";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Children's profiles";
+const VERSION = "2.6";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Watching hours, history and requests";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -105,6 +105,7 @@ function signedIn(username) {
   $("lockmsg").textContent = ""; $("lock").classList.remove("on");
   toast(`Signed in as ${username}`);
   if ($("panel").classList.contains("on")) { renderChannels(); renderChildren(true); renderAccount(); }
+  checkAsks();
   pullSync().then(() => refresh());
   openPending();
 }
@@ -619,6 +620,9 @@ async function backfill() {
 const KID_COLORS = { green: "#16a34a", blue: "#2563eb", purple: "#7c3aed", orange: "#ea580c", pink: "#db2777", teal: "#0d9488" };
 const SESSION_CHOICES = [10, 15, 20, 30, 45, 60], LONGEST_CHOICES = [10, 15, 20, 25, 30, 45, 60];
 let kidsData = null, kidEdit = null;   // kidEdit: the profile id being edited, "new", or null
+let kidHist = null;                    // the profile id whose history is open
+const DEFAULT_HOURS = { weekday: [420, 1170], weekend: [450, 1200] };   // 7am to 7:30pm, 7:30am to 8pm
+const minsLabel = s => (s < 60 ? `${Math.round(s)} sec` : `${Math.round(s / 60)} min`);
 const errLine = () => { const m = mkEl("div", "err"); m.style.cssText = "padding:0 0 8px;text-align:left"; return m; };
 const kidApi = (path, body) => (body === undefined ? fetch(`${API}${path}`) : postJson(path, body));
 
@@ -679,7 +683,11 @@ function childCard(k, msg) {
   const card = mkEl("div", "crow"), row = mkEl("div", "row"), info = mkEl("div"), dot = mkEl("span", "kdot");
   dot.style.background = KID_COLORS[k.settings.color] || KID_COLORS.green;
   const name = mkEl("div"); name.append(dot, document.createTextNode(k.name));
-  info.append(name, mkEl("div", "ctags", `Today: ${Math.round(k.today.used / 60)} of ${Math.round(k.today.budget / 60)} min · ${k.channels.length} channel${k.channels.length === 1 ? "" : "s"}`));
+  const t = k.today, h = k.settings.hours;
+  const status = t.reason === "ended" ? "Ended for today" : `Today: ${Math.round(t.used / 60)} of ${Math.round(t.budget / 60)} min`;
+  const span = h && (t.weekend ? h.weekend : h.weekday);
+  const hours = span ? ` · ${timeOfDay(span[0])} to ${timeOfDay(span[1])}` : "";
+  info.append(name, mkEl("div", "ctags", `${status}${hours} · ${k.channels.length} channel${k.channels.length === 1 ? "" : "s"}`));
   const edit = mkEl("button", "", "Edit", () => { kidEdit = k.id; renderChildren(); }); edit.style.color = "var(--acc)";
   row.append(info, edit);
   const acts = mkEl("div", "chips");
@@ -692,9 +700,111 @@ function childCard(k, msg) {
         k.today = (await r.json()).today; msg.textContent = `${k.name} has 15 more minutes today.`; renderChildren();
       } catch { msg.textContent = "Couldn't add time. Try again."; }
     }));
-  card.append(row, acts);
+  if (t.reason !== "ended") {
+    acts.append(mkEl("button", "chip", "End now", async () => {
+      if (!confirm(`End watching for ${k.name} today? Any video playing stops within half a minute. "+15 min today" undoes it.`)) return;
+      try {
+        const r = await kidApi(`/profiles/${k.id}/end`, {});
+        if (!r.ok) throw 0;
+        k.today = (await r.json()).today; k.asks = []; msg.textContent = `Watching has ended for ${k.name} today.`; renderChildren();
+      } catch { msg.textContent = "Couldn't end it. Try again."; }
+    }));
+  }
+  acts.append(mkEl("button", "chip" + (kidHist === k.id ? " on" : ""), "History", () => { kidHist = kidHist === k.id ? null : k.id; renderChildren(); }));
+  card.append(row);
+  for (const a of k.asks || []) card.append(askRow(k, a, msg));
+  card.append(acts);
+  if (kidHist === k.id) card.append(historyPanel(k, msg));
   return card;
 }
+
+/** "Ava is asking for 15 more minutes" with Yes and Not today. */
+function askRow(k, a, msg, after) {
+  const row = mkEl("div", "kask");
+  row.append(mkEl("span", "", `${k.name} is asking for ${a.minutes} more minutes`));
+  const answer = yes => async () => {
+    try {
+      const r = await kidApi(`/profiles/${k.id}/answer`, { id: a.id, answer: yes ? "yes" : "no" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 409) throw 0;
+      if (d.today) k.today = d.today;
+      k.asks = (k.asks || []).filter(x => x.id !== a.id);
+      const text = r.status === 409 ? "That request was already answered." : yes ? `${k.name} has ${a.minutes} more minutes.` : `Told ${k.name} not today.`;
+      if (msg) msg.textContent = text; else toast(text, 3000);
+      if (after) after(); else renderChildren();
+    } catch { if (msg) msg.textContent = "Couldn't send your answer. Try again."; else toast("Couldn't send your answer.", 3000); }
+  };
+  row.append(mkEl("button", "chip on", "Yes", answer(true)), mkEl("button", "chip", "Not today", answer(false)));
+  return row;
+}
+
+/** The last week of what a child watched, with Hide for anything you'd rather they didn't see again. */
+function historyPanel(k, msg) {
+  const box = mkEl("div", "khist");
+  box.append(mkEl("p", "note", "Loading…"));
+  (async () => {
+    let d;
+    try { const r = await kidApi(`/profiles/${k.id}/history`); if (!r.ok) throw 0; d = await r.json(); }
+    catch { box.firstChild.textContent = "Couldn't load the history."; return; }
+    box.textContent = "";
+    const today = k.today.day;
+    const dayName = day => {
+      if (day === today) return "Today";
+      const dt = new Date(day + "T12:00:00Z");
+      return dt.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+    };
+    const hide = (v, hidden) => async () => {
+      try {
+        const r = await kidApi(`/profiles/${k.id}/hide`, { v, hidden });
+        if (!r.ok) throw 0;
+        msg.textContent = hidden ? `Hidden from ${k.name}.` : `${k.name} can see it again.`; renderChildren();
+      } catch { msg.textContent = "Couldn't change that. Try again."; }
+    };
+    if (!d.days.length) box.append(mkEl("p", "note", `Nothing watched in the last week.`));
+    for (const day of d.days) {
+      box.append(mkEl("h4", "", `${dayName(day.day)} · ${minsLabel(day.seconds)}`));
+      for (const v of day.videos) {
+        const row = mkEl("div", "kvid"), text = mkEl("div");
+        const facts = [v.dur ? `${minsLabel(v.dur)} video` : "", `watched ${minsLabel(v.seconds)}`];
+        if (v.dur && v.reached >= v.dur - 30) facts.push("finished");
+        if (v.skipped >= 30) facts.push(`skipped ahead ${minsLabel(v.skipped)}`);
+        text.append(mkEl("div", "kvt", v.title || "A video"), mkEl("div", "ctags", facts.filter(Boolean).join(" · ")));
+        row.append(text, v.hidden ? mkEl("button", "kvh", "Show", hide(v.id, false)) : mkEl("button", "kvh", "Hide", hide(v.id, true)));
+        box.append(row);
+      }
+    }
+    if (d.hidden.length) {
+      box.append(mkEl("h4", "", "Hidden videos"));
+      for (const v of d.hidden) {
+        const row = mkEl("div", "kvid");
+        row.append(mkEl("div", "kvt", v.title || v.id), mkEl("button", "kvh", "Show", hide(v.id, false)));
+        box.append(row);
+      }
+    }
+  })();
+  return box;
+}
+
+// ---- Requests from children, shown wherever you are in the app ----
+let askBusy = false;
+async function checkAsks() {
+  if (!account || CHILD_DEVICE || document.hidden || askBusy || !cfg.kids) return;
+  askBusy = true;
+  try {
+    const r = await fetch(`${API}/asks`);
+    if (!r.ok) return;
+    showAsks((await r.json()).asks || []);
+  } catch { /* offline: try again later */ } finally { askBusy = false; }
+}
+function showAsks(asks) {
+  let bar = $("askbar");
+  if (!asks.length) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = mkEl("div"); bar.id = "askbar"; bar.setAttribute("role", "status"); document.body.append(bar); }
+  bar.textContent = "";
+  for (const a of asks) bar.append(askRow({ id: a.child.id, name: a.child.name }, a, null, () => { checkAsks(); if (kidsData) renderChildren(true); }));
+}
+setInterval(checkAsks, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkAsks(); });
 
 async function handOver(k, msg) {
   if (!kidsData.hasPin) { msg.textContent = "Set a parent PIN first, so you can take the device back."; return; }
@@ -741,6 +851,19 @@ function childForm(k, msg) {
   const longest = mkEl("select");
   for (const m of LONGEST_CHOICES) { const o = mkEl("option", "", `${m} minutes`); o.value = String(m); longest.append(o); }
   longest.value = String(LONGEST_CHOICES.includes(s.longest) ? s.longest : 25);
+  // Watching hours: off means any time of day
+  const hoursOn = mkEl("input"); hoursOn.type = "checkbox"; hoursOn.checked = !!s.hours;
+  const hoursLab = mkEl("label", "kcheck"); hoursLab.append(hoursOn, document.createTextNode("Only between set times"));
+  const span = s.hours || DEFAULT_HOURS;
+  const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const timeIn = m => { const i = mkEl("input"); i.type = "time"; i.step = "300"; i.value = hhmm(Math.min(m, 1439)); return i; };
+  const toMins = i => { const [h, m] = (i.value || "").split(":").map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null; };
+  const wdFrom = timeIn(span.weekday[0]), wdTo = timeIn(span.weekday[1]), weFrom = timeIn(span.weekend[0]), weTo = timeIn(span.weekend[1]);
+  const hoursGrid = mkEl("div", "khours");
+  const hrow = (t, a, b) => { const r = mkEl("div", "khr"); r.append(mkEl("span", "", t), a, mkEl("span", "", "to"), b); return r; };
+  hoursGrid.append(hrow("Mon to Fri", wdFrom, wdTo), hrow("Sat and Sun", weFrom, weTo));
+  hoursGrid.hidden = !hoursOn.checked;
+  hoursOn.onchange = () => { hoursGrid.hidden = !hoursOn.checked; };
   const skipLab = mkEl("label", "kcheck"), skip = mkEl("input"); skip.type = "checkbox"; skip.checked = s.skip;
   skipLab.append(skip, document.createTextNode("Allow skipping ahead in videos"));
   const chList = mkEl("div", "kchans");
@@ -753,9 +876,18 @@ function childForm(k, msg) {
   const save_ = mkEl("button", "chip on", k ? "Save" : "Add child", async () => {
     if (!name.value.trim()) { msg.textContent = "Give the child a name."; return; }
     if (!sessions.size) { msg.textContent = "Choose at least one session length."; return; }
+    let hours = null;
+    if (hoursOn.checked) {
+      // 23:59 as an end time means "until midnight"
+      const end = i => { const m = toMins(i); return m === 1439 ? 1440 : m; };
+      hours = { weekday: [toMins(wdFrom), end(wdTo)], weekend: [toMins(weFrom), end(weTo)] };
+      if ([...hours.weekday, ...hours.weekend].some(m => m === null) || hours.weekday[0] >= hours.weekday[1] || hours.weekend[0] >= hours.weekend[1]) {
+        msg.textContent = "Check the watching times: each one needs to start before it ends."; return;
+      }
+    }
     const body = {
       name: name.value.trim(), channels: [...picked],
-      settings: { color, weekday: Number(wd.value), weekend: Number(we.value), sessions: [...sessions], longest: Number(longest.value), skip: skip.checked },
+      settings: { color, weekday: Number(wd.value), weekend: Number(we.value), sessions: [...sessions], longest: Number(longest.value), skip: skip.checked, hours },
     };
     msg.textContent = "Saving…";
     try {
@@ -775,7 +907,7 @@ function childForm(k, msg) {
     del.className = "chip kdel"; btns.append(del);
   }
   f.append(mkEl("h3", "", k ? `Edit ${k.name}` : "New child"), label("Name"), name, label("Colour"), colors, label("Minutes a day"), times, label("Session lengths they can choose"), sess,
-    label("Longest single video"), longest, skipLab, label("Channels they can watch"), chList, btns);
+    label("Watching hours"), hoursLab, hoursGrid, label("Longest single video"), longest, skipLab, label("Channels they can watch"), chList, btns);
   return f;
 }
 
@@ -933,7 +1065,7 @@ function applyConfig() {
   showSafari();
 }
 applyConfig();
-if (!CHILD_DEVICE) fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
+if (!CHILD_DEVICE) fetch(`${API}/config`).then(r => r.ok ? r.json() : null).then(c => { if (c) { cfg = c; save("cfg", c); applyConfig(); pullSync(); checkAsks(); if ($("lock").classList.contains("on")) showAuth(authTab === "pass" && load("lastUser", "") ? "login" : authTab); } }).catch(() => {});
 // Tap the version to clear cached copies of the app and reload it fresh
 $("ver").onclick = async () => {
   try {

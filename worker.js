@@ -41,16 +41,22 @@
 //   GET  /api/progress          token    {"t","d","seen"} for the token's video
 //
 // Children's profiles (src/kids.js). "parent" = account session; "child" = a device handed to a child:
-//   GET  /api/profiles                     parent  {"ready","hasPin","pinLocked","children":[{id,name,settings,channels,today}]}
+//   GET  /api/profiles                     parent  {"ready","hasPin","pinLocked","children":[{id,name,settings,channels,today,asks}]}
 //   POST /api/profiles                     parent  {"name","settings","channels"} -> {"id"}
 //   POST /api/profiles/<id>                parent  update name, settings, channels
 //   POST /api/profiles/<id>/delete         parent  delete the profile and its history
-//   POST /api/profiles/<id>/extra          parent  {"minutes"} extra time today
+//   POST /api/profiles/<id>/extra          parent  {"minutes"} extra time today (also undoes End now)
+//   POST /api/profiles/<id>/end            parent  End now: no more watching today
+//   GET  /api/profiles/<id>/history        parent  the last 7 days: per video, time played, how far, skips
+//   POST /api/profiles/<id>/hide           parent  {"v","hidden"} hide a video from this child (or show it again)
+//   POST /api/profiles/<id>/answer         parent  {"id","answer":"yes"|"no"} answer a request for more time
+//   GET  /api/asks                         parent  open requests for more time, today
 //   POST /api/profiles/<id>/handover       parent  this device becomes the child's (needs a parent PIN)
 //   POST /api/pin                          parent  {"password","pin"} set the parent PIN
 //   GET  /api/kid/state                    child   name, settings, today's budget and what was watched
 //   GET  /api/kid/videos?fits=SECONDS      child   up to 12 videos that fit
-//   POST /api/kid/tick                     child   {"v","played","pos","dur"} every 30s of playing
+//   POST /api/kid/tick                     child   {"v","played","pos","dur","skipped"} every 30s of playing
+//   POST /api/kid/ask                      child   {"minutes"} ask a parent for more time today
 //   POST /api/kid/exit                     child   {"pin"} or {"password"} -> the device is the parent's again
 // A child's device can call only /check, /me and /kid/*.
 // Everything else is served from the static files (wrangler.jsonc: assets).
@@ -74,8 +80,8 @@ export default {
   },
 };
 
-const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/exit"];
-const POST_RE = /^\/profiles(\/[0-9a-f]{32}(\/(handover|extra|delete))?)?$/;
+const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/ask", "/kid/exit"];
+const POST_RE = /^\/profiles(\/[0-9a-f]{32}(\/(handover|extra|end|hide|answer|delete))?)?$/;
 
 async function handleApi(request, env, url, ctx) {
   const route = url.pathname.slice(4);   // "/api/feed" -> "/feed"
@@ -176,9 +182,9 @@ const accountOnly = () => json({ error: "account required" }, 403);
 async function handleAuthed(request, env, url, route, method, account, ctx) {
   if (route === "/check") return text("ok");
 
-  if (route.startsWith("/profiles") || route === "/pin") {
+  if (route.startsWith("/profiles") || route === "/pin" || route === "/asks") {
     if (!account) return accountOnly();
-    return (await handleParentKids(request, env, route, method, account)) || json({ error: "not found" }, 404);
+    return (await handleParentKids(request, env, route, method, account, ctx)) || json({ error: "not found" }, 404);
   }
   if (route.startsWith("/kid/")) return json({ error: "for children's devices" }, 403);
 

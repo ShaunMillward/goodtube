@@ -12,6 +12,14 @@ export const clampSpeed = (s, fallback = 1.25) => {
   return SPEEDS.reduce((best, x) => (Math.abs(x - n) < Math.abs(best - n) ? x : best), SPEEDS[0]);
 };
 
+/** Minutes after midnight -> "7am", "7:30pm", "midnight". */
+export function timeOfDay(m) {
+  m = Math.round(Number(m) || 0);
+  if (m <= 0 || m >= 1440) return "midnight";
+  const h = Math.floor(m / 60), mm = m % 60, h12 = h % 12 || 12;
+  return `${h12}${mm ? ":" + String(mm).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`;
+}
+
 export const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 export const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 
