@@ -22,6 +22,8 @@ export const SEC_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
+  // API responses are data, never pages: nothing in them may run, load or be framed
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
 };
 export const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), { status, headers: { ...SEC_HEADERS, "Content-Type": "application/json", ...extra } });
@@ -140,10 +142,20 @@ export async function sessionUser(request, env, now = Date.now()) {
   return { id: row.id, username: row.username, tokenHash: th, refresh, child: childInfo };
 }
 
-// HMAC key for hand-off tokens, derived from the passcode secret so there is nothing extra to set up.
-// Changing PASSCODES invalidates every outstanding token.
+// HMAC key for hand-off tokens: a random secret made on first use and kept in D1, so there is nothing to set
+// up and nobody can work it out (it used to come from PASSCODES, which everyone with a passcode knows).
+// Without a database (passcode-only setups, where tokens can't save anything) it falls back to that old key.
+let handoffSecret = null;
 export async function hmacKey(env) {
-  const raw = await sha256("goodtube-handoff:" + (env.PASSCODES || ""));
+  let raw;
+  if (env.DB) {
+    if (!handoffSecret) {
+      await ensureSchema(env.DB);
+      await env.DB.prepare("INSERT OR IGNORE INTO app_secrets (name, value) VALUES ('handoff', ?1)").bind(randomHex(32)).run();
+      handoffSecret = (await env.DB.prepare("SELECT value FROM app_secrets WHERE name = 'handoff'").first()).value;
+    }
+    raw = await sha256("goodtube-handoff:" + handoffSecret);
+  } else raw = await sha256("goodtube-handoff:" + (env.PASSCODES || ""));
   return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
@@ -220,8 +232,10 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS channel_videos_cid ON channel_videos (cid, published)",
   "CREATE TABLE IF NOT EXISTS video_meta (vid TEXT PRIMARY KEY, dur INTEGER NOT NULL, age INTEGER NOT NULL, " +
     "kids INTEGER NOT NULL, fetched INTEGER NOT NULL)",
+  // Secrets the Worker makes for itself (the hand-off token key)
+  "CREATE TABLE IF NOT EXISTS app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
 ];
-export const _resetSchemaFlag = () => { schemaReady = false; };   // tests only
+export const _resetSchemaFlag = () => { schemaReady = false; handoffSecret = null; };   // tests only
 
 /** Validates one progress item from a client. Returns a clean item or null. */
 export function cleanItem(x, v = x && x.v) {
@@ -257,8 +271,9 @@ export const KV_UPSERT =
 export async function readBody(request, maxBytes = 32768) {
   // JSON only: a cross-site form can't send this content type without a CORS preflight we never allow
   if (!/^application\/json\b/i.test(request.headers.get("Content-Type") || "")) throw new BadRequest("json only");
+  if (Number(request.headers.get("Content-Length")) > maxBytes) throw new BadRequest("too large");   // don't read it at all
   const raw = await request.text();
-  if (raw.length > maxBytes) throw new Error("too large");
+  if (enc.encode(raw).length > maxBytes) throw new BadRequest("too large");
   return JSON.parse(raw);
 }
 

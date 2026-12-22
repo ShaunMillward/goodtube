@@ -2,6 +2,24 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1] - 2026-12-22
+
+Security fixes from a review of the whole codebase (checked by a second, independent review).
+
+### Security
+- Changing your password now signs out every device handed to a child and clears the parent PIN, and **Sign out on every device** includes children's devices. Before, someone who had your old password could keep a way back in through a handed-over device and its PIN.
+- The PIN lockout can't be beaten by sending many guesses at once: each try is counted before the PIN is checked.
+- A name listed in `ADMINS` can't be used to sign up, so nobody can claim admin rights by registering it first. Create the account, then add the name.
+- A wrong passcode on any route now counts against the strict 10-a-minute limit, not just on the sign-in routes.
+- Video lengths are only looked up for videos GoodTube has seen in a channel feed, and a channel's feed is written to the database at most every 15 minutes, so made-up requests can't use up the YouTube quota or the free database allowance.
+- Tokens for the iPhone "Open in Safari" player are signed with a random key the Worker keeps in D1, instead of a key made from the passcodes. Tokens issued before this update stop working (they last 12 hours anyway).
+- API responses carry a content security policy that lets nothing run or be framed.
+- Sync has a per-account ceiling far above normal use (2,000 settings, 50,000 progress entries).
+
+### Changed
+- A child's history marks anything played that wasn't from their channels.
+- An oversized request now gets "bad request" instead of a server error, and signing in tidies away that account's expired sessions.
+
 ## [3.0] - 2026-12-21
 
 ### Fixed

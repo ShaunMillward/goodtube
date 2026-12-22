@@ -33,12 +33,12 @@
 //   POST /api/login             public   {"username","password"} -> session
 //   POST /api/logout            acct     {"all"?: true} ends this session (or every session)
 //   GET  /api/me                acct     {"username"}
-//   POST /api/password          acct     {"current","password"} -> other sessions are signed out
+//   POST /api/password          acct     {"current","password"} -> other sessions and children's devices are signed out, PIN cleared
 //   POST /api/account/delete    acct     {"password"} deletes the account and all its data
 //   GET  /api/sync?since=MS     acct     {"now","more","items":[{v,t,d,seen,u}],"kv":[{k,v,u}]}
 //   POST /api/sync              acct     {"items":[{v,t,d,seen}],"kv":[{k,v}]}
 //   POST /api/handoff           any      {"v"} -> {"token","exp"}   short-lived token watch.html needs to play
-//   GET  /api/lengths?ids=a,b   any      {"lengths":{id:seconds}} for up to 50 videos (mindful mode; needs YT_API_KEY)
+//   GET  /api/lengths?ids=a,b   any      {"lengths":{id:seconds},"pending":[ids]} for up to 50 videos seen in a feed (mindful mode; needs YT_API_KEY)
 //   POST /api/progress          token    {"t","d","seen"}  (Authorization: Bearer <token>)
 //   GET  /api/admin/users       admin    who has an account (admins are the usernames in ADMINS; see src/admin.js)
 //   POST /api/admin/delete      admin    {"username","password"} removes someone's account
@@ -67,7 +67,7 @@
 
 import { BadRequest, CHANNEL_RE, DUMMY_HASH, DUMMY_SALT, HANDLE_RE, KV_UPSERT, MAX_PASSWORD, MAX_SYNC_ITEMS, MIN_PASSWORD, SEC_HEADERS, USERNAME_RE, VIDEO_RE, checkPasscode, cleanItem, cleanKv, ensureSchema, hashPassword, ip, iterations, json, limited, log, makeToken, randomHex, readBody, readToken, saveItems, sessionCookie, sessionUser, startSession, text, verifyPassword } from "./src/core.js";
 import { scrape, upstream } from "./src/youtube.js";
-import { handleAdmin } from "./src/admin.js";
+import { handleAdmin, isAdminName } from "./src/admin.js";
 import { fetchChannelFeed, lengthsFor, parseFeedEntries, storeFeed } from "./src/videos.js";
 import { handleParentKids, handleChild, deleteChildrenStatements } from "./src/kids.js";
 
@@ -85,6 +85,7 @@ export default {
   },
 };
 
+const FEED_STORE_MS = 15 * 60 * 1000, MAX_KV_ROWS = 2000, MAX_PROGRESS_ROWS = 50000;
 const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/ask", "/kid/exit", "/admin/delete"];
 const POST_RE = /^\/profiles(\/[0-9a-f]{32}(\/(handover|extra|end|hide|answer|delete))?)?$/;
 
@@ -139,6 +140,8 @@ async function handleApi(request, env, url, ctx) {
       const invitedBy = await checkPasscode(env, String((body && body.passcode) || ""));
       if (!invitedBy) { log("signup_bad_passcode"); return json({ error: "passcode" }, 401); }
       if (!USERNAME_RE.test(username)) return json({ error: "username" }, 400);
+      // Names in ADMINS can't be claimed by signing up: create the account first, then add its name
+      if (isAdminName(env, username)) { log("signup_admin_name"); return json({ error: "taken" }, 409); }
       if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return json({ error: "password" }, 400);
       const id = randomHex(16);
       try {
@@ -158,6 +161,8 @@ async function handleApi(request, env, url, ctx) {
     // An unknown username is checked against a dummy hash (never matches) so it costs the same one PBKDF2 run
     const ok = await verifyPassword(password.slice(0, MAX_PASSWORD), row ? row.pw : `pbkdf2$${iter}$${DUMMY_SALT}$${DUMMY_HASH}`);
     if (!row || !ok) { log("login_failed"); return json({ error: "login" }, 401); }
+    await env.DB.batch(["sessions", "child_sessions"].map(t =>
+      env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1 AND expires < ?2`).bind(row.id, Date.now())));   // tidy up expired ones
     if (Number(row.pw.split("$")[1]) < iter) {   // work factor was raised since this password was set
       await env.DB.prepare("UPDATE users SET pw = ?2 WHERE id = ?1").bind(row.id, await hashPassword(password, iter)).run();
     }
@@ -169,6 +174,11 @@ async function handleApi(request, env, url, ctx) {
   const passcodeUser = account ? null : await checkPasscode(env, request.headers.get("X-Passcode") || "");
   if (!account && !passcodeUser) {
     log("auth_failed", { route });
+    // A wrong passcode on an everyday route also counts against the strict limit, so passcodes can't be
+    // guessed at the looser everyday rate (login routes were already counted above)
+    if (!strict && request.headers.get("X-Passcode") && await limited(env.LOGIN_LIMIT, `login:${who}`)) {
+      return text("too many requests", 429, { "Retry-After": "60" });
+    }
     return text("unauthorised", 401);
   }
   const res = account && account.child
@@ -208,8 +218,12 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
     const feed = await fetchChannelFeed(id);
     if (!feed.xml) return text(`upstream failed: ${[...new Set(feed.codes)].join(",")}`, 502);
     // Keep the shared video store fresh for children's lists, without delaying this response
+    // (at most once every 15 minutes per channel, so reloading feeds can't run up database writes)
     if (env.DB && ctx && ctx.waitUntil) {
-      ctx.waitUntil(ensureSchema(env.DB).then(() => storeFeed(env.DB, id, parseFeedEntries(feed.xml))).catch(e => log("store_feed_error", { error: String(e.message).slice(0, 100) })));
+      ctx.waitUntil(ensureSchema(env.DB)
+        .then(() => env.DB.prepare("SELECT fetched FROM channel_feeds WHERE cid = ?1").bind(id).first())
+        .then(f => (f && Date.now() - f.fetched < FEED_STORE_MS ? null : storeFeed(env.DB, id, parseFeedEntries(feed.xml))))
+        .catch(e => log("store_feed_error", { error: String(e.message).slice(0, 100) })));
     }
     return new Response(feed.xml, { headers: { ...SEC_HEADERS, "Content-Type": "application/xml; charset=utf-8" } });
   }
@@ -248,7 +262,8 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
   if (route === "/logout") {
     if (!account) return accountOnly();
     const body = await readBody(request, 256).catch(() => ({}));
-    if (body && body.all) await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(account.id).run();
+    // Everywhere includes devices handed to children
+    if (body && body.all) await env.DB.batch(["sessions", "child_sessions"].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(account.id)));
     else await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(account.tokenHash).run();
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
   }
@@ -265,8 +280,12 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
       await env.DB.batch([
         env.DB.prepare("UPDATE users SET pw = ?2 WHERE id = ?1").bind(account.id, await hashPassword(pw, iterations(env))),
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2").bind(account.id, account.tokenHash),
+        // A new password also signs out children's devices and clears the parent PIN, so someone who knew the
+        // old password can't keep a way back in through a handed-over device
+        env.DB.prepare("DELETE FROM child_sessions WHERE user_id = ?1").bind(account.id),
+        env.DB.prepare("DELETE FROM parent_pins WHERE user_id = ?1").bind(account.id),
       ]);
-      return json({ ok: true });
+      return json({ ok: true, pinCleared: true });
     }
     await env.DB.batch(await deleteAccountStatements(env.DB, account.id));
     log("account_deleted");
@@ -278,7 +297,7 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
     const ids = (url.searchParams.get("ids") || "").split(",").filter(id => VIDEO_RE.test(id));
     if (!ids.length || ids.length > 50) return json({ error: "ids" }, 400);
     await ensureSchema(env.DB);
-    return json({ lengths: await lengthsFor(env, ids) });
+    return json(await lengthsFor(env, ids));
   }
 
   if (route === "/handoff") {
@@ -298,6 +317,14 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
       if (rawItems.length > MAX_SYNC_ITEMS || rawKv.length > MAX_SYNC_ITEMS) return json({ error: "too many" }, 400);
       const items = rawItems.map(x => cleanItem(x)).filter(Boolean);
       const kv = rawKv.map(cleanKv).filter(Boolean);
+      // A ceiling on what one account can store, far above real use; deletions are always allowed
+      if (items.length || kv.some(x => x.v !== null)) {
+        const n = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM kv WHERE user = ?1) AS k, (SELECT COUNT(*) FROM progress WHERE user = ?1) AS p").bind(user).first();
+        if ((kv.some(x => x.v !== null) && n.k >= MAX_KV_ROWS) || (items.length && n.p >= MAX_PROGRESS_ROWS)) {
+          log("sync_full");
+          return json({ error: "storage full" }, 413);
+        }
+      }
       if (items.length) await saveItems(env.DB, user, items, now);
       if (kv.length) await env.DB.batch(kv.map(x => env.DB.prepare(KV_UPSERT).bind(user, x.k, x.v, now)));
       return json({ ok: true, saved: items.length + kv.length, now });

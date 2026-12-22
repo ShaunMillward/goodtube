@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import { expect, stubGlobal, restoreGlobals } from "./expect.js";
 import worker from "../worker.js";
-import { cleanItem, cleanKv, readToken, makeToken, hashPassword, verifyPassword, _resetSchemaFlag } from "../src/core.js";
+import { cleanItem, cleanKv, readToken, makeToken, hashPassword, verifyPassword, ensureSchema, _resetSchemaFlag } from "../src/core.js";
 import { decodeEntities, parseChannelPage, dropEntries } from "../src/youtube.js";
 import { fakeD1 } from "./fake-d1.js";
 
@@ -348,9 +348,9 @@ describe("module shape", () => {
 describe("account admin", () => {
   const PW = "correct horse battery";
   async function setup() {
-    env.ADMINS = "Shaun";   // case doesn't matter
     const admin = await signup("shaun");
     const alice = await signup("alice");
+    env.ADMINS = "Shaun";   // case doesn't matter. Set after sign-up: names in ADMINS can't be signed up for
     const r = await call("/api/signup", { method: "POST", body: { passcode: "beta-long-phrase", username: "bob", password: PW } });
     return { admin, alice, bob: cookieFrom(r) };
   }
@@ -410,6 +410,8 @@ describe("video lengths for mindful mode", () => {
   }
   it("looks lengths up once, stores them, and leaves out what YouTube can't describe", async () => {
     env.YT_API_KEY = "k"; fakeApi();
+    await ensureSchema(env.DB);   // the two videos have been seen in a channel's feed
+    for (const v of [V1, V2]) env.DB.raw.prepare("INSERT INTO channel_videos VALUES (?, 'UC0000000000000000000000', 't', 'a', '2026-12-01')").run(v);
     const r = await call(`/api/lengths?ids=${V1},${V2},nope`, { pass: PASSCODE });
     expect(r.status).toBe(200);
     expect((await r.json()).lengths).toEqual({ [V1]: 605 });
@@ -417,6 +419,12 @@ describe("video lengths for mindful mode", () => {
     expect(apiCalls[0].includes("nope")).toBe(false);
     await call(`/api/lengths?ids=${V1}`, { pass: PASSCODE });
     expect(apiCalls.length).toBe(1);   // the stored length was used
+  });
+  it("leaves videos it hasn't seen in a channel feed for later, without asking YouTube", async () => {
+    env.YT_API_KEY = "k"; fakeApi();
+    const body = await (await call(`/api/lengths?ids=bbbbbbbbbb1`, { pass: PASSCODE })).json();
+    expect(body).toEqual({ lengths: {}, pending: ["bbbbbbbbbb1"] });
+    expect(apiCalls.length).toBe(0);
   });
   it("needs a passcode or account, the API key, and at most 50 ids", async () => {
     expect((await call(`/api/lengths?ids=${V1}`)).status).toBe(401);

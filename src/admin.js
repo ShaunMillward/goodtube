@@ -8,7 +8,8 @@
 import { MAX_PASSWORD, hex, json, log, readBody, sha256, verifyPassword } from "./core.js";
 
 const admins = env => (env.ADMINS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
-export const isAdmin = (env, account) => !!account && !account.child && admins(env).includes(account.username);
+export const isAdminName = (env, username) => admins(env).includes(username);
+export const isAdmin = (env, account) => !!account && !account.child && isAdminName(env, account.username);
 
 /**
  * Handles /admin/* for an account session. `deleteStatements(db, userId)` returns the statements that

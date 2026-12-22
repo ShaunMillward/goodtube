@@ -319,7 +319,7 @@ describe("history and hidden videos", () => {
     const h = await (await call(`/api/profiles/${id}/history`, { cookie: parent })).json();
     expect(h.days.length).toBe(1);
     expect(h.days[0].seconds).toBe(60);
-    expect(h.days[0].videos).toEqual([{ id: vid("fits600"), title: "fits600 & co", author: "Kid Chan", seconds: 60, reached: 360, dur: 600, skipped: 300, hidden: false }]);
+    expect(h.days[0].videos).toEqual([{ id: vid("fits600"), title: "fits600 & co", author: "Kid Chan", seconds: 60, reached: 360, dur: 600, skipped: 300, hidden: false, offList: false }]);
   });
   it("ignores reported skips when skipping is off, and caps them at the video's length", async () => {
     const off = await childOf();

@@ -147,7 +147,9 @@ export async function historyFor(env, pid, now = Date.now()) {
     env.DB.prepare(
       "SELECT w.day AS day, w.vid AS vid, w.seconds AS seconds, COALESCE(d.skipped, 0) AS skipped, " +
       "COALESCE(d.reached, 0) AS reached, COALESCE(NULLIF(d.dur, 0), m.dur, 0) AS dur, " +
-      "COALESCE(v.title, '') AS title, COALESCE(v.author, '') AS author, h.vid IS NOT NULL AS hidden " +
+      "COALESCE(v.title, '') AS title, COALESCE(v.author, '') AS author, h.vid IS NOT NULL AS hidden, " +
+      // Not from any of the child's channels (their device played something it wasn't offered)
+      "NOT EXISTS (SELECT 1 FROM channel_videos cv JOIN profile_channels pc ON pc.cid = cv.cid AND pc.profile_id = w.profile_id WHERE cv.vid = w.vid) AS offList " +
       "FROM watch_log w LEFT JOIN watch_detail d ON d.profile_id = w.profile_id AND d.day = w.day AND d.vid = w.vid " +
       "LEFT JOIN video_meta m ON m.vid = w.vid LEFT JOIN channel_videos v ON v.vid = w.vid " +
       "LEFT JOIN kid_hidden h ON h.profile_id = w.profile_id AND h.vid = w.vid " +
@@ -162,7 +164,7 @@ export async function historyFor(env, pid, now = Date.now()) {
     if (!d || d.day !== r.day) { d = { day: r.day, seconds: 0, videos: [] }; days.push(d); }
     const seconds = Math.round(r.seconds);
     d.seconds += seconds;
-    d.videos.push({ id: r.vid, title: r.title, author: r.author, seconds, reached: r.reached, dur: r.dur, skipped: r.skipped, hidden: !!r.hidden });
+    d.videos.push({ id: r.vid, title: r.title, author: r.author, seconds, reached: r.reached, dur: r.dur, skipped: r.skipped, hidden: !!r.hidden, offList: !!r.offList });
   }
   return { days, hidden: (hidden.results || []).map(r => ({ id: r.vid, title: r.title })) };
 }
@@ -395,18 +397,24 @@ export async function handleChild(request, env, url, route, method, account) {
 
   if (route === "/kid/exit" && method === "POST") {
     const body = await readBody(request, 1024);
-    const pinRow = await db.prepare("SELECT pin, fails FROM parent_pins WHERE user_id = ?1").bind(account.id).first();
     let ok = false;
     if (body.password) {   // the account password always works, and clears a PIN lockout
       const u = await db.prepare("SELECT pw FROM users WHERE id = ?1").bind(account.id).first();
       ok = !!u && await verifyPassword(String(body.password).slice(0, MAX_PASSWORD), u.pw);
-    } else if (pinRow && pinRow.fails >= PIN_MAX_FAILS) {
-      return json({ error: "locked" }, 423);
-    } else if (pinRow && PIN_RE.test(String(body.pin || ""))) {
-      ok = await verifyPassword(String(body.pin), pinRow.pin);
+    } else {
+      // Use up one of the allowed tries BEFORE checking, in a single statement, so guesses sent at the same
+      // moment can't all slip past the lockout while the (slow) PIN check runs. A right PIN resets the count.
+      const pinRow = await db.prepare(
+        "UPDATE parent_pins SET fails = fails + 1 WHERE user_id = ?1 AND fails < ?2 RETURNING pin",
+      ).bind(account.id, PIN_MAX_FAILS).first();
+      if (!pinRow) {
+        const exists = await db.prepare("SELECT 1 AS x FROM parent_pins WHERE user_id = ?1").bind(account.id).first();
+        if (exists) return json({ error: "locked" }, 423);
+      } else if (PIN_RE.test(String(body.pin || ""))) {
+        ok = await verifyPassword(String(body.pin), pinRow.pin);
+      }
     }
     if (!ok) {
-      if (pinRow && !body.password) await db.prepare("UPDATE parent_pins SET fails = fails + 1 WHERE user_id = ?1").bind(account.id).run();
       log("kid_exit_failed");
       return json({ error: "pin" }, 401);
     }

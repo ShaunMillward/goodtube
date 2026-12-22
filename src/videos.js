@@ -103,20 +103,26 @@ export async function fetchVideoDetails(key, ids) {
  * Returns Map vid -> details for what it fetched; an API failure returns what it had and is logged.
  */
 /**
- * Lengths in seconds for up to 50 videos: from D1 where already known, otherwise looked up (1 quota unit)
- * and stored. Live streams and videos YouTube can't describe are left out.
+ * Lengths in seconds for up to 50 videos: {lengths: {id: seconds}, pending: [ids]}. Known ones come from D1;
+ * others are looked up (1 quota unit) and stored, but only if GoodTube has seen them in a channel feed, so
+ * made-up ids can't spend YouTube quota or database writes. Those not seen yet are listed in `pending`, for the
+ * app to ask again later. Live streams and videos YouTube can't describe are simply left out.
  */
 export async function lengthsFor(env, ids, now = Date.now()) {
   ids = [...new Set(ids)].slice(0, 50);
-  const out = {};
-  if (!ids.length) return out;
+  const lengths = {}, pending = [];
+  if (!ids.length) return { lengths, pending };
   const marks = ids.map((_, i) => `?${i + 1}`).join(",");
-  const { results } = await env.DB.prepare(`SELECT vid, dur FROM video_meta WHERE vid IN (${marks})`).bind(...ids).all();
-  const known = new Set();
-  for (const r of results || []) { known.add(r.vid); if (r.dur > 0) out[r.vid] = r.dur; }
-  const missing = ids.filter(id => !known.has(id));
-  if (missing.length) for (const [vid, d] of await ensureDetails(env, missing, now)) if (!d.live && d.dur > 0) out[vid] = d.dur;
-  return out;
+  const [meta, feeds] = await env.DB.batch([
+    env.DB.prepare(`SELECT vid, dur FROM video_meta WHERE vid IN (${marks})`).bind(...ids),
+    env.DB.prepare(`SELECT vid FROM channel_videos WHERE vid IN (${marks})`).bind(...ids),
+  ]);
+  const known = new Set(), seen = new Set((feeds.results || []).map(r => r.vid));
+  for (const r of meta.results || []) { known.add(r.vid); if (r.dur > 0) lengths[r.vid] = r.dur; }
+  const lookup = ids.filter(id => !known.has(id) && seen.has(id));
+  pending.push(...ids.filter(id => !known.has(id) && !seen.has(id)));
+  if (lookup.length) for (const [vid, d] of await ensureDetails(env, lookup, now)) if (!d.live && d.dur > 0) lengths[vid] = d.dur;
+  return { lengths, pending };
 }
 
 export async function ensureDetails(env, ids, now = Date.now()) {

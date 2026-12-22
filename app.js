@@ -1,7 +1,7 @@
 import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft } from "./shared.js";
 
-const VERSION = "3.0";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Redesign";
+const VERSION = "3.1";            // bumped with every update so you can tell a change has landed
+const BUILD_NOTE = "Security fixes";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -137,9 +137,10 @@ function renderAccount(box) {
       msg.textContent = "Saving…";
       try {
         const r = await postJson("/password", { current: cur.value, password: nw.value });
-        msg.textContent = r.ok ? "Password changed. Other devices have been signed out." : r.status === 401 ? "Current password not recognised."
+        msg.textContent = r.ok ? "Password changed. Your other devices, including any handed to children, have been signed out, and the parent PIN has been cleared: set a new one before handing a device over." : r.status === 401 ? "Current password not recognised."
           : r.status === 400 ? "Use a password of at least 12 characters." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't change it. Try again.";
-        if (r.ok) { cur.value = nw.value = ""; pwRow.hidden = true; }
+        msg.style.color = r.ok ? "var(--ink)" : "";   // success isn't an error
+        if (r.ok) { cur.value = nw.value = ""; pwRow.hidden = true; if (kidsData) kidsData.hasPin = false; }
       } catch { msg.textContent = "Couldn't reach the server."; }
     }));
     box.append(mkEl("button", "pill2", "Change password", () => { pwRow.hidden = !pwRow.hidden; }), pwRow,
@@ -321,25 +322,28 @@ function mindTimeUp() {
 }
 
 /** Looks up lengths this device doesn't know yet, 50 at a time, then redraws. */
-let lengthsBusy = false;
+let lengthsBusy = false, lengthsRetries = 0;
 async function fetchLengths() {
   if (!mindOn() || !cfg.kids || lengthsBusy) return;
   const need = [...new Set(videos.map(v => v.id))].filter(id => !(id in lengths));
   if (!need.length) return;
   lengthsBusy = true;
+  let pending = 0;
   try {
     for (let i = 0; i < need.length && i < 200; i += 50) {
       const ids = need.slice(i, i + 50);
       const r = await fetch(`${API}/lengths?ids=${ids.join(",")}`, hdr());
       if (!r.ok) break;
-      const got = (await r.json()).lengths || {};
-      for (const id of ids) lengths[id] = got[id] || 0;
+      const body = await r.json(), got = body.lengths || {}, wait = new Set(body.pending || []);
+      // "pending": the server hasn't stored that video's feed entry yet, so ask again shortly rather than give up
+      for (const id of ids) if (wait.has(id)) pending++; else lengths[id] = got[id] || 0;
     }
     // Keep only videos still in the feed (and a few hundred at most)
     const keep = new Set(videos.map(v => v.id));
     lengths = Object.fromEntries(Object.entries(lengths).filter(([id]) => keep.has(id)).slice(-500));
     save("lengths", lengths);
   } catch { /* offline: try again after the next refresh */ } finally { lengthsBusy = false; }
+  if (pending && lengthsRetries < 3) { lengthsRetries++; setTimeout(fetchLengths, 5000); } else if (!pending) lengthsRetries = 0;
   if (!$("player").classList.contains("on")) render();
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) maybeAskMind(); });
@@ -1037,6 +1041,7 @@ async function loadHistory(k, box) {
       const row = mkEl("div", "hrow"), text = mkEl("div");
       const facts = [v.dur ? `${minsLabel(v.dur)} video` : "", v.dur && v.reached >= v.dur - 30 ? "watched it all" : `watched ${minsLabel(v.seconds)}`];
       if (v.skipped >= 30) facts.push(`skipped ahead ${minsLabel(v.skipped)}`);
+      if (v.offList) facts.push("not from their channels");
       text.append(mkEl("b", "", v.title || "A video"), mkEl("small", "", facts.filter(Boolean).join(" · ")));
       const b = mkEl("button", "", v.hidden ? "Show" : "Hide", hide(v.id, !v.hidden));
       b.setAttribute("aria-label", `${v.hidden ? "Show" : "Hide"} ${v.title || "this video"}`);
