@@ -394,7 +394,7 @@ function avatar(c, size) {
   return el;
 }
 function openChannel(id) { feedY = window.scrollY; chan = id; render(); window.scrollTo(0, 0); }
-function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); }
+function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); placeBar(); }
 function renderFilters() {
   const box = $("filters"), kids = hasKidsChannels(), tags = filter === KIDS_FILTER ? [] : allTags(); box.textContent = "";
   box.style.display = (tags.length || kids) && !chan ? "flex" : "none";
@@ -1434,8 +1434,26 @@ function settle() {
 }
 function syncLayers() {
   for (const l of LAYERS) { const i = stack.indexOf(l); if (l.isOpen()) { if (i < 0) stack.push(l); } else if (i >= 0) stack.splice(i, 1); }
+  // The tab bar hides under full-screen layers (the last five), and is placed afresh once they close
+  const covered = LAYERS.slice(2).some(l => l.isOpen());
+  document.documentElement.classList.toggle("covered", covered);
+  if (!covered) placeBar();
   settle();
 }
+// iOS (WebKit) can leave a fixed element where it sat before scrolling was locked or the page jumped, so the
+// tab bar ends up scrolling with the page. Taking it out and putting it back makes Safari place it afresh.
+function placeBar() {
+  requestAnimationFrame(() => {
+    const t = $("tabs");
+    if (t.hidden) return;
+    t.style.display = "none"; void t.offsetHeight; t.style.display = "";
+  });
+}
+// The app sets the scroll position itself; Safari restoring an old one on Back fights it (and the tab bar)
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+addEventListener("pageshow", placeBar);
+addEventListener("resize", placeBar);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) placeBar(); });
 for (const id of ["player", "panel", "help", "linkp", "sub"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
 addEventListener("popstate", () => {
   if (skipPops) { skipPops--; return; }

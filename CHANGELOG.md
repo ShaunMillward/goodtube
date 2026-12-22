@@ -16,6 +16,9 @@ Security fixes from a review of the whole codebase (checked by a second, indepen
 - API responses carry a content security policy that lets nothing run or be framed.
 - Sync has a per-account ceiling far above normal use (2,000 settings, 50,000 progress entries).
 
+### Fixed
+- The floating tab bar could get stuck mid-screen and scroll with the page on iPhone, especially after coming back from a video or another screen (a WebKit bug with fixed, blurred elements). The blur now sits on its own layer, the bar hides while a full-screen layer covers it and is placed afresh afterwards, and Safari no longer restores old scroll positions on Back.
+
 ### Changed
 - Children's devices always use the bright, light look, even when the device is in dark mode.
 - Every text box and menu has a name screen readers can announce (most only had placeholder text).

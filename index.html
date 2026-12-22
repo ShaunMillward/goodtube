@@ -44,7 +44,12 @@ body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #pull.on{height:22px}
 .fitnote{color:var(--mute);font-size:13px;margin:0 0 14px}
 /* Floating tab bar: a frosted pill that sits above the bottom edge, with the page showing through */
-#tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;z-index:12;display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:4px;padding:6px;border-radius:30px;background:var(--card);background:color-mix(in srgb,var(--card) 74%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:1px solid var(--line);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:0 8px 28px rgb(0 0 0/.18),0 1px 3px rgb(0 0 0/.08)}
+#tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;z-index:12;display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:4px;padding:6px;border-radius:30px;isolation:isolate;border:1px solid var(--line);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);box-shadow:0 8px 28px rgb(0 0 0/.18),0 1px 3px rgb(0 0 0/.08)}
+/* The frosted glass sits on its own layer behind the buttons: on iOS, a blur on the fixed bar itself is part of a
+   WebKit bug that can leave the bar scrolled out of place */
+#tabs::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--card);background:color-mix(in srgb,var(--card) 74%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6)}
+/* Hidden while a full-screen layer (player, sub-screen, help...) covers it, and placed afresh when it comes back */
+html.covered #tabs{display:none}
 #tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;color:var(--mute);font-size:12px;padding:4px;border-radius:24px;transition:background .2s,color .2s}
 #tabs button[aria-current=page]{color:var(--acc);font-weight:600;background:color-mix(in srgb,var(--acc) 14%,transparent)}
 @media (prefers-reduced-motion:reduce){#tabs button{transition:none}}
