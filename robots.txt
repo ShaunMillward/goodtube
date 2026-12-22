@@ -1,0 +1,3 @@
+# GoodTube is a private family app: please don't index or crawl it.
+User-agent: *
+Disallow: /

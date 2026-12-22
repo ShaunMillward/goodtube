@@ -17,6 +17,10 @@ Security fixes from a review of the whole codebase (checked by a second, indepen
 - Sync has a per-account ceiling far above normal use (2,000 settings, 50,000 progress entries).
 
 ### Changed
+- Children's devices always use the bright, light look, even when the device is in dark mode.
+- Every text box and menu has a name screen readers can announce (most only had placeholder text).
+- Search engines and AI crawlers are asked not to index the app (`robots.txt`, a `noindex` tag and header): it's a private family app.
+- Browsers are told to only ever use HTTPS for the app (an HSTS header on pages and API responses).
 - A child's history marks anything played that wasn't from their channels.
 - An oversized request now gets "bad request" instead of a server error, and signing in tidies away that account's expired sessions.
 

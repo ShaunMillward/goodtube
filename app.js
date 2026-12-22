@@ -130,7 +130,7 @@ function renderAccount(box) {
     box.append(
       mkEl("p", "note", `Signed in as ${account.username}. Your channels, tags, links, progress and speed sync to every device you sign in on.`));
     const pwRow = mkEl("div", "add"), cur = mkEl("input"), nw = mkEl("input");
-    cur.type = nw.type = "password"; cur.placeholder = "Current password"; nw.placeholder = "New password (12+ characters)";
+    cur.type = nw.type = "password"; cur.placeholder = cur.ariaLabel = "Current password"; nw.placeholder = nw.ariaLabel = "New password (12+ characters)";
     cur.autocomplete = "current-password"; nw.autocomplete = "new-password";
     pwRow.style.flexDirection = "column"; pwRow.hidden = true;
     pwRow.append(cur, nw, mkEl("button", "", "Change password", async () => {
@@ -1072,8 +1072,8 @@ function openKidForm(k) {
 function openPin() {
   openSub(kidsData && kidsData.hasPin ? "Change parent PIN" : "Set a parent PIN", body => {
     const msg = errLine(), pw = mkEl("input"), pin = mkEl("input"), f = mkEl("form", "stack");
-    pw.type = "password"; pw.placeholder = "Your account password"; pw.autocomplete = "current-password";
-    pin.type = "password"; pin.inputMode = "numeric"; pin.maxLength = 8; pin.placeholder = "New PIN (4 to 8 digits)"; pin.autocomplete = "off";
+    pw.type = "password"; pw.placeholder = pw.ariaLabel = "Your account password"; pw.autocomplete = "current-password";
+    pin.type = "password"; pin.inputMode = "numeric"; pin.maxLength = 8; pin.placeholder = pin.ariaLabel = "New PIN (4 to 8 digits)"; pin.autocomplete = "off";
     const go = mkEl("button", "btn main", "Save PIN"); go.type = "submit";
     f.onsubmit = async e => {
       e.preventDefault();
@@ -1143,7 +1143,7 @@ function childForm(k, msg, done) {
   let color = s.color;
   const f = mkEl("div", "kf");
   const label = t => mkEl("label", "", t);
-  const name = mkEl("input"); name.value = k ? k.name : ""; name.placeholder = "Name"; name.maxLength = 30;
+  const name = mkEl("input"); name.value = k ? k.name : ""; name.placeholder = name.ariaLabel = "Name"; name.maxLength = 30;
   const colors = mkEl("div", "chips");
   const drawColors = () => {
     colors.textContent = "";
@@ -1165,7 +1165,7 @@ function childForm(k, msg, done) {
     for (const m of SESSION_CHOICES) sess.append(mkEl("button", "chip" + (sessions.has(m) ? " on" : ""), `${m} min`, () => { if (sessions.has(m)) sessions.delete(m); else sessions.add(m); drawSess(); }));
   };
   drawSess();
-  const longest = mkEl("select");
+  const longest = mkEl("select"); longest.ariaLabel = "Longest single video";
   for (const m of LONGEST_CHOICES) { const o = mkEl("option", "", `${m} minutes`); o.value = String(m); longest.append(o); }
   longest.value = String(LONGEST_CHOICES.includes(s.longest) ? s.longest : 25);
   // Watching hours: off means any time of day
@@ -1178,6 +1178,7 @@ function childForm(k, msg, done) {
   const wdFrom = timeIn(span.weekday[0]), wdTo = timeIn(span.weekday[1]), weFrom = timeIn(span.weekend[0]), weTo = timeIn(span.weekend[1]);
   const hoursGrid = mkEl("div", "khours");
   const hrow = (t, a, b) => { const r = mkEl("div", "khr"); r.append(mkEl("span", "", t), a, mkEl("span", "", "to"), b); return r; };
+  [[wdFrom, "Mon to Fri, from"], [wdTo, "Mon to Fri, until"], [weFrom, "Sat and Sun, from"], [weTo, "Sat and Sun, until"]].forEach(([i, t]) => { i.ariaLabel = t; });
   hoursGrid.append(hrow("Mon to Fri", wdFrom, wdTo), hrow("Sat and Sun", weFrom, weTo));
   hoursGrid.hidden = !hoursOn.checked;
   hoursOn.onchange = () => { hoursGrid.hidden = !hoursOn.checked; };
@@ -1247,7 +1248,7 @@ function renderChannels() {
         b.onclick = () => { c.tags = on ? c.tags.filter(x => x !== t) : [...(c.tags || []), t]; save("channels", channels); noteLocal(); renderChannels(); };
         chips.append(b);
       }
-      const add = mk("div", "", "add"), inp = mk("input"); inp.placeholder = "New tag, e.g. Science"; inp.maxLength = 24;
+      const add = mk("div", "", "add"), inp = mk("input"); inp.placeholder = inp.ariaLabel = "New tag, e.g. Science"; inp.maxLength = 24;
       const ab = mk("button", "Add");
       ab.onclick = () => {
         const t = inp.value.trim(); if (!t) return;

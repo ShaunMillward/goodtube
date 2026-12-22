@@ -24,6 +24,7 @@ export const SEC_HEADERS = {
   "Referrer-Policy": "no-referrer",
   // API responses are data, never pages: nothing in them may run, load or be framed
   "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
+  "Strict-Transport-Security": "max-age=31536000",   // browsers only ever use https here once they've visited
 };
 export const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), { status, headers: { ...SEC_HEADERS, "Content-Type": "application/json", ...extra } });

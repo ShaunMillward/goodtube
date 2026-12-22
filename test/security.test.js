@@ -196,6 +196,7 @@ describe("tidy-ups", () => {
   it("API responses carry a locked-down content security policy", async () => {
     const r = await call("/api/config");
     expect(r.headers.get("Content-Security-Policy")).toBe("default-src 'none'; frame-ancestors 'none'; sandbox");
+    expect(r.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
   });
   it("an oversized request body is a 400, not a server error", async () => {
     const r = await call("/api/handoff", { pass: PASSCODE, method: "POST", raw: JSON.stringify({ v: "dQw4w9WgXcQ", pad: "x".repeat(400) }) });

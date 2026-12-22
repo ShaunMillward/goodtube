@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="description" content="GoodTube: a calm, ad-light subscription feed. Watch on purpose.">
+<meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GoodTube">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -348,7 +349,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 <div id="panel"><div class="in">
   <div class="subhead"><button id="done" class="backbtn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Settings</span></button></div>
   <h1 class="subtitle">Channels</h1>
-  <div class="add"><input id="handle" placeholder="@handle or channel ID (UC…)" autocapitalize="off" autocorrect="off"><button id="addBtn">Add</button></div>
+  <div class="add"><input id="handle" aria-label="Channel to add" placeholder="@handle or channel ID (UC…)" autocapitalize="off" autocorrect="off"><button id="addBtn">Add</button></div>
   <div id="msg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <div id="chans"></div>
 </div></div>
@@ -401,7 +402,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <h2>Good to know</h2>
   <p id="verHelp"></p>
   <p id="dbg" style="font-size:12px"></p>
-  <p id="hoRow" style="font-size:13px">Safari hand-off method (for testing): <select id="hoSel" style="font:inherit;font-size:13px"><option value="open">1. Open window</option><option value="link">2. Link tap</option><option value="same">3. Same window</option><option value="scheme">4. Safari link (default)</option></select></p>
+  <p id="hoRow" style="font-size:13px">Safari hand-off method (for testing): <select id="hoSel" aria-label="Safari hand-off method" style="font:inherit;font-size:13px"><option value="open">1. Open window</option><option value="link">2. Link tap</option><option value="same">3. Same window</option><option value="scheme">4. Safari link (default)</option></select></p>
   <ul>
     <li>With just a passcode, your channels, progress and settings are stored on <b>this device only</b>. With an account they sync between your devices. Other people always have their own lists.</li>
     <li>Videos play through YouTube's own player, so YouTube's ads and sponsorship banners still appear. There's no offline viewing, and audio stops when the screen locks.</li>
@@ -415,7 +416,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <div id="linkp" class="sheet"><div class="in">
   <div class="bar" style="display:flex;justify-content:space-between;align-items:center"><h1>Play a link</h1><button id="linkDone">Done</button></div>
-  <div class="add"><input id="linkIn" placeholder="Paste a YouTube link" autocapitalize="off" autocorrect="off"><button id="linkGo">Play</button></div>
+  <div class="add"><input id="linkIn" aria-label="YouTube link" placeholder="Paste a YouTube link" autocapitalize="off" autocorrect="off"><button id="linkGo">Play</button></div>
   <button id="linkPaste" class="pill2">Paste from clipboard and play</button>
   <div id="linkMsg" class="err" style="padding:0 0 8px;text-align:left"></div>
   <h2>Recent links</h2>
@@ -430,22 +431,22 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div class="tabs" role="tablist"><button id="tab_pass" class="chip" role="tab">Passcode</button><button id="tab_login" class="chip" role="tab">Sign in</button><button id="tab_signup" class="chip" role="tab">Create account</button></div>
   <form id="f_pass" class="auth">
     <div class="note">Enter the passcode to continue. Progress stays on this device.</div>
-    <input id="pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off" autocomplete="off">
+    <input id="pass" type="password" aria-label="Passcode" placeholder="Passcode" autocapitalize="off" autocorrect="off" autocomplete="off">
     <button class="go" type="submit">Unlock</button>
     <div class="note">Don't have a passcode? Ask whoever shared GoodTube with you.</div>
   </form>
   <form id="f_login" class="auth" hidden>
     <div class="note">Sign in to sync your channels, progress and settings.</div>
-    <input id="li_user" type="text" placeholder="Username" autocapitalize="off" autocorrect="off" autocomplete="username">
-    <input id="li_pw" type="password" placeholder="Password" autocomplete="current-password">
+    <input id="li_user" type="text" aria-label="Username" placeholder="Username" autocapitalize="off" autocorrect="off" autocomplete="username">
+    <input id="li_pw" type="password" aria-label="Password" placeholder="Password" autocomplete="current-password">
     <button class="go" type="submit">Sign in</button>
   </form>
   <form id="f_signup" class="auth" hidden>
     <div class="note">An account syncs your channels, tags, progress and speed across your devices. You need a passcode to create one.</div>
-    <div id="su_passRow"><input id="su_pass" type="password" placeholder="Passcode" autocapitalize="off" autocorrect="off" autocomplete="off"></div>
-    <input id="su_user" type="text" placeholder="Choose a username" autocapitalize="off" autocorrect="off" autocomplete="username" maxlength="32">
-    <input id="su_pw" type="password" placeholder="Password (12+ characters)" autocomplete="new-password">
-    <input id="su_pw2" type="password" placeholder="Password again" autocomplete="new-password">
+    <div id="su_passRow"><input id="su_pass" type="password" aria-label="Passcode" placeholder="Passcode" autocapitalize="off" autocorrect="off" autocomplete="off"></div>
+    <input id="su_user" type="text" aria-label="Choose a username" placeholder="Choose a username" autocapitalize="off" autocorrect="off" autocomplete="username" maxlength="32">
+    <input id="su_pw" type="password" aria-label="Password, 12 or more characters" placeholder="Password (12+ characters)" autocomplete="new-password">
+    <input id="su_pw2" type="password" aria-label="Password again" placeholder="Password again" autocomplete="new-password">
     <button class="go" type="submit">Create account</button>
   </form>
   <div id="lockmsg" class="err" style="padding:0" role="status"></div>

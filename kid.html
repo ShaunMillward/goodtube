@@ -9,16 +9,15 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GoodTube">
-<meta name="theme-color" content="#dff3ff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16213a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dff3ff">
+<meta name="robots" content="noindex">
 <style>
 @font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url(fonts/fredoka-latin-600-normal.woff2) format("woff2")}
 @font-face{font-family:Fredoka;font-weight:700;font-display:swap;src:url(fonts/fredoka-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:Nunito;font-weight:700;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format("woff2")}
 /* A bright, sticker-like look for children: chunky outlines, offset shadows, rounded type. --kid is the child's colour. */
-:root{--bg:#dff3ff;--card:#fff;--ink:#1e293b;--mute:#475569;--ol:#1e293b;--kid:#fb923c;--y:#fde047;--g:#86efac;--p:#f9a8d4;--b:#93c5fd;color-scheme:light dark}
-@media(prefers-color-scheme:dark){:root{--bg:#16213a;--card:#22305a;--ink:#f8fafc;--mute:#cbd5e1;--ol:#0b1224}}
+:root{--bg:#dff3ff;--card:#fff;--ink:#1e293b;--mute:#475569;--ol:#1e293b;--kid:#fb923c;--y:#fde047;--g:#86efac;--p:#f9a8d4;--b:#93c5fd;color-scheme:light}   /* always the bright look, even when the device is in dark mode */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:700 17px/1.4 Nunito,system-ui,sans-serif}
@@ -76,7 +75,6 @@ h2{font-size:28px;margin:18px 0 8px;line-height:1.15}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
 @media (prefers-reduced-motion:reduce){.bob{animation:none}.stk:active,.big button:active{transform:none}}
 .err{color:#b42318;padding:12px 0}
-@media(prefers-color-scheme:dark){.err{color:#fca5a5}}
 .foot{position:fixed;left:0;right:0;bottom:0;padding:8px 16px calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;justify-content:flex-start;pointer-events:none}
 .foot button{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:22px;border:2px solid var(--mute);background:color-mix(in srgb,var(--bg) 75%,transparent);color:var(--mute);font-size:14px;font-weight:800}
 #player{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
@@ -131,8 +129,8 @@ h2{font-size:28px;margin:18px 0 8px;line-height:1.15}
 <div id="pin" role="dialog" aria-labelledby="pinTitle"><div class="in">
   <h1 id="pinTitle">Grown-ups only</h1>
   <p class="note" style="margin:0">Enter the parent PIN to take the device back.</p>
-  <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
-  <input id="pwIn" type="password" autocomplete="current-password" placeholder="Account password" hidden>
+  <input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="Parent PIN">
+  <input id="pwIn" type="password" autocomplete="current-password" placeholder="Account password" aria-label="Account password" hidden>
   <button id="pinOk">Take the device back</button>
   <button id="usePw">Use the account password instead</button>
   <button id="pinCancel">Cancel</button>
