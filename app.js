@@ -1,7 +1,9 @@
 import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft } from "./shared.js";
 
-const VERSION = "3.1";            // bumped with every update so you can tell a change has landed
-const BUILD_NOTE = "Security fixes";
+// MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
+// Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
+const VERSION = "3.1.6";
+const BUILD_NOTE = "Three-part version numbers";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 

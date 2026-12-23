@@ -265,7 +265,7 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 | Site loads but you see a "Not found" page | The static files weren't published. Check the build log and `.assetsignore` |
 | Feed shows error 502/503 | YouTube is rate-limiting or refusing the Worker's requests. Wait 10-15 minutes. The app already limits how often it asks |
 | A handle won't resolve | Paste the channel's `UC...` ID instead |
-| Update not showing | Tap the version line in the footer to clear caches and reload |
+| Update not showing | Check the version at the bottom of Settings: every update raises at least the last number (3.1.6, then 3.1.7). If it's still the old one, tap it to clear caches and reload |
 | No "Open in Safari" button | It only shows in the iPhone/iPad Home Screen app |
 | "Open in Safari" opens a blank page | `watch.html` isn't on the branch Cloudflare publishes. You should now see a "Page not found" message instead of a white page |
 | Safari progress doesn't show in the app | Only works when signed in to an account (not with a passcode). Progress is picked up when you switch back to the app; it's only sent after 15 seconds of watching |

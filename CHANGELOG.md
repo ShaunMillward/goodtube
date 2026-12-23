@@ -2,7 +2,9 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
-## [3.1] - 2026-12-22
+## [3.1.6] - 2026-12-23
+
+Versions now have three parts (major.minor.patch) and every update raises at least the last number, so the Settings footer shows whether a push has come through. This entry covers beta builds 3.1.0 (the security fixes) to 3.1.6: 3.1.1 always-light children's devices, input labels, HTTPS and no-index; 3.1.2 tab bar pinned on iPhone; 3.1.3 skip pill tappable in landscape; 3.1.4 screens scroll inside a fixed frame; 3.1.5 children's name bar.
 
 Security fixes from a review of the whole codebase (checked by a second, independent review).
 
