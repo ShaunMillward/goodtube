@@ -1,7 +1,7 @@
 // Network-first service worker: always tries the network, falls back to the cached app shell offline.
 // Only the app's own files are cached, keyed by path with the query string removed, so share links
 // like /?v=... and /watch.html?v=...&n=<title> don't pile up in the cache (or record what you watched).
-const C = "goodtube-v16";
+const C = "goodtube-v17";
 const FILES = ["/", "/index.html", "/app.js", "/shared.js", "/watch.html", "/watch.js", "/kid.html", "/kid.js", "/manifest.webmanifest", "/icon.png", "/icon-192.png", "/404.html"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });

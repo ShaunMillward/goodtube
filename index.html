@@ -20,8 +20,12 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
-:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html.lock,html.lock body{overflow:hidden;background:#000}
+/* App shell: the document itself never scrolls. The main screens (feed, Children, Settings) scroll inside #app, and
+   the player, sub-screens and help are separate full-screen layers beside it, so rotating the phone or swiping can't
+   move one screen under another (iPhone's browser mishandles fixed layers over a scrolling page) */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+#app{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+html.lock,html.lock body{background:#000}
 header{flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px 0;padding:14px 16px 12px;border-bottom:1px solid var(--line);z-index:5}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
 h1{font-size:20px;margin:0}
@@ -29,7 +33,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:8px;cursor:po
 button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .bar button{color:var(--acc);font-weight:600}
 main{max-width:640px;margin:0 auto;padding:12px 16px 40px}
-body{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .logo{cursor:pointer}
 .iconbtn{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink)!important;display:flex;align-items:center;justify-content:center;padding:0}
 #mindbar{flex-basis:100%}
@@ -148,7 +151,7 @@ html.lock #tabs{display:none}
 .v.seen{opacity:.45}
 .empty,.err{color:var(--mute);padding:32px 0;text-align:center}
 .err{color:#b42318}
-#player{position:fixed;top:0;left:0;right:0;height:100dvh;background:#000;z-index:20;display:none;flex-direction:column;overscroll-behavior:none;padding:calc(env(safe-area-inset-top,0px) + 12px) 0 env(safe-area-inset-bottom,0px)}
+#player{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column;overscroll-behavior:none;padding:calc(env(safe-area-inset-top,0px) + 12px) 0 env(safe-area-inset-bottom,0px)}
 #player.on{display:flex}
 #player button{color:#fff}
 #toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 92px);background:#222;color:#fff;border:0;border-radius:20px;padding:8px 16px;font:inherit;font-size:14px;max-width:calc(100% - 32px);opacity:0;transition:opacity .2s;pointer-events:none}
@@ -300,6 +303,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 </style>
 </head>
 <body>
+<div id="app">
 <header class="bar">
   <h1 class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-dasharray="62 13" transform="rotate(-65 16 16)"/><polygon points="13,10.5 13,21.5 22,16" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><b>Good</b><span>Tube</span></h1>
   <button id="linkBtn" class="iconbtn" aria-label="Play a YouTube link"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
@@ -319,6 +323,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <div id="setList"></div>
   <footer id="foot"><button id="ver"></button></footer>
 </section>
+</div>
 
 <nav id="tabs" aria-label="Main">
   <button data-tab="feed" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9v4l3.5-2z" fill="currentColor"/><path d="M8 20h8"/></svg><span>Feed</span></button>

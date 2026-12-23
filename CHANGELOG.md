@@ -18,7 +18,7 @@ Security fixes from a review of the whole codebase (checked by a second, indepen
 
 ### Fixed
 - The "Skipped 30s · tap to go back" pill couldn't be tapped in landscape on iPhone, where it sat over the video. It's now a button inside the player, built like the player's other controls, and stays tappable when they fade (bottom right in landscape).
-- The floating tab bar could get stuck mid-screen and scroll with the page on iPhone, especially after coming back from a video or another screen (a WebKit bug with fixed, blurred elements). The blur now sits on its own layer, the bar hides while a full-screen layer covers it and is placed afresh afterwards, and Safari no longer restores old scroll positions on Back.
+- Screens could drift on iPhone: the floating tab bar got stuck mid-screen, and after rotating, a swipe could scroll the video player off the top to show the feed underneath. The app no longer scrolls the whole page with fixed layers on top. The page is now a fixed frame: the feed, Children and Settings scroll inside it, and the player, sub-screens and help are separate full-screen layers beside it, so nothing can scroll underneath them. The same applies on children's devices. The tab bar hides while a full-screen layer covers it, and its blur sits on its own layer.
 
 ### Changed
 - Children's devices always use the bright, light look, even when the device is in dark mode.

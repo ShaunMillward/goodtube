@@ -67,7 +67,7 @@ function showLeft() {
 }
 
 // ---- Screens ----
-function screen(...nodes) { const m = $("main"); m.textContent = ""; m.append(...nodes); scrollTo(0, 0); }
+function screen(...nodes) { const m = $("main"); m.textContent = ""; m.append(...nodes); m.scrollTop = 0; }
 
 function showPick() {
   sessionLeft = 0; showLeft(); stopWaiting();

@@ -6,6 +6,8 @@ const API = "/api";   // the API lives on the same address as the app (one Worke
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
 const $ = id => document.getElementById(id);
+// The element the main screens scroll in (the document itself never scrolls: see #app in index.html)
+const scroller = document.getElementById("app");
 // A device handed to a child runs kid.html instead; nothing below starts on it (see the end of this file)
 const CHILD_DEVICE = load("child", null);
 if (CHILD_DEVICE) location.replace("/kid.html");
@@ -271,7 +273,7 @@ function showMindSheet(kind) {
 function closeMindSheet() { $("mind").classList.remove("on"); }
 function startMind(budget) {
   mind = { budget, used: 0, at: Date.now(), over: false }; mindWarned = false;
-  saveMind(); closeMindSheet(); window.scrollTo(0, 0); render(); fetchLengths();
+  saveMind(); closeMindSheet(); scroller.scrollTo(0, 0); render(); fetchLengths();
 }
 function mindMore(secs) {
   mind.budget = Math.max(mind.budget || 0, mind.used || 0) + secs; mind.over = false; mind.at = Date.now(); mindWarned = false;
@@ -393,12 +395,12 @@ function avatar(c, size) {
   else el.textContent = initial();
   return el;
 }
-function openChannel(id) { feedY = window.scrollY; chan = id; render(); window.scrollTo(0, 0); }
-function backToFeed() { chan = null; render(); window.scrollTo(0, feedY); placeBar(); }
+function openChannel(id) { feedY = scroller.scrollTop; chan = id; render(); scroller.scrollTo(0, 0); }
+function backToFeed() { chan = null; render(); scroller.scrollTo(0, feedY); }
 function renderFilters() {
   const box = $("filters"), kids = hasKidsChannels(), tags = filter === KIDS_FILTER ? [] : allTags(); box.textContent = "";
   box.style.display = (tags.length || kids) && !chan ? "flex" : "none";
-  const pick = t => () => { filter = t; save("filter", t); render(); window.scrollTo(0, 0); };
+  const pick = t => () => { filter = t; save("filter", t); render(); scroller.scrollTo(0, 0); };
   if (tags.length || kids) for (const t of ["", ...tags]) {
     const b = mkEl("button", "chip" + (filter === t ? " on" : ""), t || "All", pick(t)); b.setAttribute("aria-pressed", filter === t); box.append(b);
   }
@@ -429,7 +431,7 @@ function card(v) {
 }
 
 function render(error) {
-  const y = tab === "feed" ? window.scrollY : feedScroll; // keep your place in the list
+  const y = tab === "feed" ? scroller.scrollTop : feedScroll; // keep your place in the list
   showMindPill();
   if (filter && !(filter === KIDS_FILTER ? hasKidsChannels() : allTags().includes(filter))) { filter = ""; save("filter", ""); }
   if (chan && !visible().some(c => c.id === chan)) chan = null;
@@ -457,7 +459,7 @@ function render(error) {
     shown = shown.filter(v => chOf(v) === cur);
   } else if (filter && filter !== KIDS_FILTER) shown = shown.filter(v => tagsFor(v).includes(filter));
   if (mindOn() && mind.budget !== null) {
-    if (mind.over) { el.append(mindOverBlock()); if (tab === "feed") window.scrollTo(0, 0); syncLayers(); return; }
+    if (mind.over) { el.append(mindOverBlock()); if (tab === "feed") scroller.scrollTo(0, 0); syncLayers(); return; }
     const left = mindLeft(mind);
     if (!cfg.kids) el.append(mindNote("", "This GoodTube can't look up video lengths, so it's showing everything. Your time still counts down."));
     else {
@@ -471,7 +473,7 @@ function render(error) {
   }
   if (!shown.length && (cur || filter) && !mindOn()) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
   for (const v of shown) el.append(card(v));
-  if (tab === "feed") window.scrollTo(0, y);
+  if (tab === "feed") scroller.scrollTo(0, y);
   syncLayers();
 }
 
@@ -1312,17 +1314,17 @@ function showTabs() {
 }
 function setTab(t) {
   if (t === tab) {
-    if (t === "feed") window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (t === "feed") scroller.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     return;
   }
-  if (tab === "feed") feedScroll = window.scrollY;
+  if (tab === "feed") feedScroll = scroller.scrollTop;
   tab = t;
   document.body.classList.remove("t-feed", "t-kids", "t-set");
   document.body.classList.add("t-" + t);
   for (const b of document.querySelectorAll("#tabs button")) { if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
-  if (t === "feed") { render(); window.scrollTo(0, feedScroll); }
+  if (t === "feed") { render(); scroller.scrollTo(0, feedScroll); }
   else {
-    window.scrollTo(0, 0);
+    scroller.scrollTo(0, 0);
     if (t === "kids") { kidMenu = null; renderChildren(true); const bar = $("askbar"); if (bar) bar.remove(); }
     if (t === "set") renderSettings();
   }
@@ -1442,26 +1444,12 @@ function settle() {
 }
 function syncLayers() {
   for (const l of LAYERS) { const i = stack.indexOf(l); if (l.isOpen()) { if (i < 0) stack.push(l); } else if (i >= 0) stack.splice(i, 1); }
-  // The tab bar hides under full-screen layers (the last five), and is placed afresh once they close
+  // The tab bar hides under full-screen layers (the last five)
   const covered = LAYERS.slice(2).some(l => l.isOpen());
   document.documentElement.classList.toggle("covered", covered);
-  if (!covered) placeBar();
   settle();
 }
-// iOS (WebKit) can leave a fixed element where it sat before scrolling was locked or the page jumped, so the
-// tab bar ends up scrolling with the page. Taking it out and putting it back makes Safari place it afresh.
-function placeBar() {
-  requestAnimationFrame(() => {
-    const t = $("tabs");
-    if (t.hidden) return;
-    t.style.display = "none"; void t.offsetHeight; t.style.display = "";
-  });
-}
-// The app sets the scroll position itself; Safari restoring an old one on Back fights it (and the tab bar)
-if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-addEventListener("pageshow", placeBar);
-addEventListener("resize", placeBar);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) placeBar(); });
+
 for (const id of ["player", "panel", "help", "linkp", "sub"]) new MutationObserver(syncLayers).observe($(id), { attributes: true, attributeFilter: ["class"] });
 addEventListener("popstate", () => {
   if (skipPops) { skipPops--; return; }
@@ -1470,11 +1458,11 @@ addEventListener("popstate", () => {
   syncLayers();
 });
 // Tap the logo: back to the top of the feed, refreshed
-document.querySelector("header .logo").onclick = () => { window.scrollTo(0, 0); refresh(true); };
+document.querySelector("header .logo").onclick = () => { scroller.scrollTo(0, 0); refresh(true); };
 // Pull down at the top of the feed to refresh
 {
   let y0 = null, armed = false;
-  addEventListener("touchstart", e => { y0 = tab === "feed" && window.scrollY <= 0 && !document.documentElement.classList.contains("lock") ? e.touches[0].clientY : null; armed = false; }, { passive: true });
+  addEventListener("touchstart", e => { y0 = tab === "feed" && scroller.scrollTop <= 0 && scroller.contains(e.target) && !document.documentElement.classList.contains("covered") ? e.touches[0].clientY : null; armed = false; }, { passive: true });
   addEventListener("touchmove", e => {
     if (y0 === null) return;
     const dy = e.touches[0].clientY - y0;
