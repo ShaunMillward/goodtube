@@ -18,6 +18,7 @@ Security fixes from a review of the whole codebase (checked by a second, indepen
 
 ### Fixed
 - The "Skipped 30s · tap to go back" pill couldn't be tapped in landscape on iPhone, where it sat over the video. It's now a button inside the player, built like the player's other controls, and stays tappable when they fade (bottom right in landscape).
+- Children's devices: the name and time-left bar was drawn over the "Hi …!" and "Pick a video" headings after the layout change below. The page is now a column, with the bar above the area that scrolls.
 - Screens could drift on iPhone: the floating tab bar got stuck mid-screen, and after rotating, a swipe could scroll the video player off the top to show the feed underneath. The app no longer scrolls the whole page with fixed layers on top. The page is now a fixed frame: the feed, Children and Settings scroll inside it, and the player, sub-screens and help are separate full-screen layers beside it, so nothing can scroll underneath them. The same applies on children's devices. The tab bar hides while a full-screen layer covers it, and its blur sits on its own layer.
 
 ### Changed

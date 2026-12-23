@@ -21,21 +21,23 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:700 17px/1.4 Nunito,system-ui,sans-serif}
-/* The document never scrolls: the screens scroll inside <main>, and the player is a full-screen layer beside it,
-   so rotating or swiping can't move one under the other */
+/* The document never scrolls. The page is a column: the top bar (name and time left), then <main>, which fills the
+   rest and scrolls on its own. The player is a full-screen layer beside it, so rotating or swiping can't move one
+   under the other */
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
 h1,h2,.fun{font-family:Fredoka,Nunito,system-ui,sans-serif;font-weight:700;letter-spacing:-.2px}
 button{font:inherit;color:inherit;background:none;border:0;padding:10px;cursor:pointer;min-height:44px}
 button:focus-visible,a:focus-visible{outline:4px solid #2563eb;outline-offset:3px}
 .stk{background:var(--card);border:3px solid var(--ol);border-radius:24px;box-shadow:0 5px 0 var(--ol)}
 .stk:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ol)}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 6px;max-width:900px;margin:0 auto}
+header{flex:none;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 6px;max-width:900px;margin:0 auto}
 .who{display:flex;align-items:center;gap:12px;font-family:Fredoka,sans-serif;font-size:22px}
 .dot{width:48px;height:48px;border-radius:50%;background:var(--kid);color:#1e293b;border:3px solid var(--ol);box-shadow:0 3px 0 var(--ol);display:inline-flex;align-items:center;justify-content:center;font-family:Fredoka,sans-serif;font-size:24px}
 .left{font-family:Fredoka,sans-serif;font-size:18px;text-align:right;background:var(--kid);color:#1e293b;border:3px solid var(--ol);border-radius:22px;padding:6px 14px;display:flex;flex-direction:column;align-items:flex-end;line-height:1.15}
 .left small{font-family:Nunito,sans-serif;font-size:13px;font-weight:800;opacity:.85}
-main{position:fixed;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
-  padding:calc(env(safe-area-inset-top,0px) + 8px) max(calc(env(safe-area-inset-right,0px) + 20px),calc((100% - 860px)/2)) calc(env(safe-area-inset-bottom,0px) + 110px) max(calc(env(safe-area-inset-left,0px) + 20px),calc((100% - 860px)/2))}
+main{position:relative;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
+  padding:8px max(20px,calc((100% - 860px)/2)) calc(env(safe-area-inset-bottom,0px) + 110px)}
 h2{font-size:28px;margin:18px 0 8px;line-height:1.15}
 .note{color:var(--mute);margin:4px 0}
 .hi{font-size:44px;margin:6px 0 14px}
