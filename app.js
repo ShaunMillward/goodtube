@@ -577,7 +577,16 @@ function toast(msg, ms = 2000) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), ms);
 }
 // ---- SponsorBlock (shared.js): skip sponsor reads, self-promo and subscribe reminders ----
-const skipper = makeSkipper({ player: () => player, isOn: () => skipOn, toast });
+// Its "Skipped 30s · tap to go back" message is a button inside the player that stays up while the player's
+// other controls fade, so it can always be tapped
+let skipBackT = null;
+function showSkipBack(msg, ms) {
+  const b = $("skipBack");
+  b.textContent = msg; b.hidden = false;
+  clearTimeout(skipBackT); skipBackT = setTimeout(() => { b.hidden = true; }, ms);
+}
+const skipper = makeSkipper({ player: () => player, isOn: () => skipOn, toast: showSkipBack });
+$("skipBack").onclick = () => { skipper.undo(); clearTimeout(skipBackT); $("skipBack").hidden = true; };
 
 // Turn captions off by default (you can still switch them on from the player's CC button)
 function noCaps(p) { try { p.setOption("captions", "track", {}); } catch { /* captions API not ready yet */ } }
@@ -647,7 +656,7 @@ function closePlayer(skipSave) {
   // Less than a minute left: the session is over rather than showing an empty list
   if (mindOn() && mind.budget !== null && mindLeft(mind) < 60) { mind.over = true; saveMind(); }
   pushSync({ now: true });
-  clearInterval(timer); clearInterval(skipTimer); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on");
+  clearInterval(timer); clearInterval(skipTimer); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on"); clearTimeout(skipBackT); $("skipBack").hidden = true;
   try { player && player.destroy(); } catch { /* player already gone */ }
   player = null;
   $("slot").textContent = "";
@@ -660,7 +669,6 @@ $("speed").onchange = () => { speed = clampSpeed($("speed").value); save("speed"
 const showSkip = () => { $("skipBtn").textContent = "Ad Skip: " + (skipOn ? "On" : "Off"); };
 showSkip();
 $("skipBtn").onclick = () => { skipOn = !skipOn; save("skipOn", skipOn); noteLocal(); showSkip(); toast(skipOn ? "Sponsor skipping on" : "Sponsor skipping off"); };
-$("toast").onclick = () => { if (skipper.undo()) $("toast").classList.remove("on"); };
 // Landscape: the on-screen buttons fade a few seconds after playback starts.
 // Tap the black space beside the video to bring them back.
 function showUi() {

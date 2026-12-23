@@ -17,6 +17,7 @@ Security fixes from a review of the whole codebase (checked by a second, indepen
 - Sync has a per-account ceiling far above normal use (2,000 settings, 50,000 progress entries).
 
 ### Fixed
+- The "Skipped 30s · tap to go back" pill couldn't be tapped in landscape on iPhone, where it sat over the video. It's now a button inside the player, built like the player's other controls, and stays tappable when they fade (bottom right in landscape).
 - The floating tab bar could get stuck mid-screen and scroll with the page on iPhone, especially after coming back from a video or another screen (a WebKit bug with fixed, blurred elements). The blur now sits on its own layer, the bar hides while a full-screen layer covers it and is placed afresh afterwards, and Safari no longer restores old scroll positions on Back.
 
 ### Changed
