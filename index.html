@@ -250,10 +250,14 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .kcheck{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);font-size:16px;cursor:pointer}
 .kcheck+.kcheck{border-top:1px solid var(--line)}
 .kcheck input{appearance:auto;-webkit-appearance:checkbox;accent-color:var(--acc);width:22px;height:22px;margin:0;flex:none}
-.kchans{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+/* The whole channel list shows (no scrolling box inside the scrolling screen, which phones make hard to swipe) */
+.kchans{border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
 .kf>label.kcheck{color:var(--ink);font-size:16px;margin-top:12px}
 .kf>label:not(.kcheck)+label.kcheck{margin-top:0}
-.kf .kbtns{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+/* Save, Cancel and Delete: a bar across the bottom of the screen, always there however long the form gets
+   (the form leaves room above it) */
+.kf{margin-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.kf .kbtns{position:fixed;left:0;right:0;bottom:0;z-index:16;margin:0;padding:12px max(16px,calc((100% - 640px)/2)) calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--card)}
 .kf .kbtns .chip{padding:8px 20px}
 .kf .kbtns .kdel{margin-left:auto;color:var(--bad);border-color:transparent;background:none}
 .kidonly{margin-top:10px;font-size:15px;align-items:flex-start;padding-top:10px;border-top:1px solid var(--line)}

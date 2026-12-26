@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.8] - 2026-12-26
+
+### Fixed
+- A child's channel list was a small scrolling box inside the scrolling screen, which is hard to swipe on a phone. The whole list now shows and scrolls with the screen, and Save, Cancel and Delete sit in a bar across the bottom of the screen, so you can save at any point however long the list is.
+
 ## [3.1.7] - 2026-12-26
 
 ### Fixed
