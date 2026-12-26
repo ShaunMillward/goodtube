@@ -98,6 +98,15 @@ h2{font-size:28px;margin:18px 0 8px;line-height:1.15}
 .ctl #pp{background:var(--y);min-width:120px;justify-content:center}
 .ctl #close{background:var(--kid)}
 .ctl #cc[aria-pressed=true]{background:var(--g)}
+/* The progress bar a child can drag, shown only when a parent allows skipping ahead: chunky, with a big thumb */
+.seek{flex-basis:100%;display:flex;align-items:center;gap:12px;padding:0 6px 4px;font-family:Fredoka,sans-serif;font-size:15px;color:#e2e8f0}
+.seek span{min-width:42px;text-align:center}
+.seek input{flex:1;min-width:0;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+.seek input::-webkit-slider-runnable-track{height:14px;border-radius:7px;background:linear-gradient(to right,var(--y) var(--p,0%),#475569 var(--p,0%))}
+.seek input::-moz-range-track{height:14px;border-radius:7px;background:linear-gradient(to right,var(--y) var(--p,0%),#475569 var(--p,0%))}
+.seek input::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;margin-top:-9px;border-radius:50%;background:var(--y);border:3px solid #1e293b}
+.seek input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--y);border:3px solid #1e293b}
+.seek input:focus-visible{outline:3px solid #fff;outline-offset:2px;border-radius:8px}
 .ctl .tl{color:#e2e8f0;font-family:Fredoka,sans-serif;font-size:18px;min-width:110px;text-align:center}
 #notice{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 16px);background:var(--y);color:#1e293b;border:3px solid #1e293b;border-radius:22px;padding:10px 18px;font-weight:800;z-index:30;display:none;max-width:calc(100% - 32px);text-align:center}
 #notice.on{display:block}
@@ -129,9 +138,9 @@ h2{font-size:28px;margin:18px 0 8px;line-height:1.15}
 <div id="player" role="dialog" aria-label="Video">
   <div id="stage"><div id="slot"><div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div></div><div id="shield" aria-hidden="true"></div></div>
   <div class="ctl">
+    <div class="seek" id="seekRow" hidden><span id="sNow">0:00</span><input type="range" id="seek" min="0" max="100" step="1" value="0" aria-label="Where you are in the video"><span id="sDur">0:00</span></div>
     <button id="pp">Pause</button>
     <button id="back10" aria-label="Back 10 seconds"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>10</button>
-    <button id="fwd10" aria-label="Forward 10 seconds" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>10</button>
     <button id="cc" aria-pressed="false" aria-label="Subtitles">CC</button>
     <button id="fs" aria-label="Full screen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <span class="tl" id="tl"></span>

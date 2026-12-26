@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.10] - 2026-12-26
+
+### Changed
+- When a parent allows skipping ahead, a child's device shows a progress bar they can drag to any point (with the time watched and the video's length), instead of the "forward 10" button. YouTube's own progress bar can't be switched on by itself: its controls come as a set that includes links out to YouTube, so this is GoodTube's own. Skips still show in the parent's history and don't count as watching time.
+
 ## [3.1.9] - 2026-12-26
 
 ### Added

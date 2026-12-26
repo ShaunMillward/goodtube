@@ -243,7 +243,7 @@ async function sendTick() {
 async function play(v) {
   current = v; warned = false; everPlayed = false; playing = false; unsent = 0; skippedUnsent = 0; lastPos = v.t || 0; stillFor = 0;
   stopWaiting();
-  $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true; $("fwd10").hidden = !child.skip;
+  $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true; $("seekRow").hidden = !child.skip; dragging = false;
   $("slot").innerHTML = '<div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div>';
   for (const g of $("slot").querySelectorAll(".guard")) g.onclick = () => { if (player && player.playVideo && !playing) player.playVideo(); };
   await loadYT();
@@ -296,6 +296,7 @@ function everySecond() {
   stillFor = playing && Math.abs(pos - lastPos) < 0.05 ? stillFor + 1 : 0;
   if (stillFor >= 3) { unsent -= stillFor; budgetLeft += stillFor; sessionLeft += stillFor; stillFor = 0; playing = false; $("pp").textContent = "Play"; }
   lastPos = pos;
+  if (child.skip) showSeek(pos, dur);
   const timeLeft = Math.min(sessionLeft, budgetLeft), videoLeft = dur - pos;
   $("tl").textContent = `${clock(timeLeft)} left`;
   showLeft();
@@ -329,14 +330,25 @@ $("pp").onclick = () => {
   if (playing) { player.pauseVideo(); accrue(); playing = false; $("pp").textContent = "Play"; } else player.playVideo();
 };
 $("back10").onclick = () => { if (!player) return; const p = Math.max(0, player.getCurrentTime() - 10); lastPos = p; player.seekTo(p, true); };
-// Only shown when a parent allows skipping ahead; the skip is noted for the parent's history, not counted as watching
-$("fwd10").onclick = () => {
+// The progress bar: shown only when a parent allows skipping ahead. Dragging moves through the video; a jump forward
+// is noted for the parent's history by everySecond, not counted as watching time.
+let dragging = false;
+function showSeek(pos, dur) {
+  const r = $("seek");
+  if (!dragging) { r.max = Math.max(1, Math.round(dur)); r.value = Math.round(pos); $("sNow").textContent = clock(pos); }
+  $("sDur").textContent = clock(dur);
+  r.style.setProperty("--p", `${(r.value / r.max) * 100}%`);
+}
+$("seek").addEventListener("input", () => {
+  dragging = true; wake();
+  const r = $("seek"); $("sNow").textContent = clock(r.value); r.style.setProperty("--p", `${(r.value / r.max) * 100}%`);
+});
+$("seek").addEventListener("change", () => {
+  dragging = false;
   if (!player || !child.skip) return;
-  const now = player.getCurrentTime(), end = (player.getDuration() || current.dur) - 2;
-  const p = Math.min(end, now + 10);
-  if (p <= now) return;
-  skippedUnsent += p - now; lastPos = p; player.seekTo(p, true);
-};
+  const end = (player.getDuration() || current.dur) - 2;
+  player.seekTo(Math.min(end, Number($("seek").value)), true);
+});
 // Make the player's captions match the CC button. Off is the default; a child's choice lasts until the page reloads.
 function setCaps(p) {
   if (!p || p !== player) return;   // a later video has replaced this player
