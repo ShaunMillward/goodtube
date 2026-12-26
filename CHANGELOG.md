@@ -2,6 +2,16 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.9] - 2026-12-26
+
+### Added
+- Children's devices, sideways on a phone: the video fills the screen and the controls float over it. A tap on the video shows them (or hides them), they fade after a few seconds of playing, and they stay up while paused.
+- A "forward 10" button on children's devices when a parent allows skipping ahead. Before, the setting allowed it but there was no way to do it. Skips show in the parent's history and don't count as watching time.
+
+### Fixed
+- Children's devices, sideways: the top and bottom of the video were cut off. The video is now as big as fits, by width or by height.
+- A child's watching hours: the second time box ran past the edge of the form on iPhone.
+
 ## [3.1.8] - 2026-12-26
 
 ### Fixed

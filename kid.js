@@ -243,7 +243,7 @@ async function sendTick() {
 async function play(v) {
   current = v; warned = false; everPlayed = false; playing = false; unsent = 0; skippedUnsent = 0; lastPos = v.t || 0; stillFor = 0;
   stopWaiting();
-  $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true;
+  $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true; $("fwd10").hidden = !child.skip;
   $("slot").innerHTML = '<div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div>';
   for (const g of $("slot").querySelectorAll(".guard")) g.onclick = () => { if (player && player.playVideo && !playing) player.playVideo(); };
   await loadYT();
@@ -257,6 +257,7 @@ async function play(v) {
         accrue();
         playing = e.data === 1;
         $("pp").textContent = playing ? "Pause" : "Play";
+        wake();   // controls show on any change, and fade again only while playing
         // Once it's playing, cover the video so taps can't reach YouTube's own links and controls
         if (playing && !everPlayed) {
           everPlayed = true; $("shield").hidden = false;
@@ -287,7 +288,7 @@ function everySecond() {
   // playing: count this second and treat it as playing from now on, so the time reaches the history and budget
   if (!playing && pos > lastPos + 0.3 && pos <= lastPos + 4) {
     const d = pos - lastPos; unsent += d; budgetLeft -= d; sessionLeft -= d;
-    playing = true; $("pp").textContent = "Pause";
+    playing = true; $("pp").textContent = "Pause"; wake();
     if (!everPlayed) { everPlayed = true; $("shield").hidden = false; }
   }
   // And the other way: counted as playing but not moving for 3 seconds (a pause or buffering YouTube didn't
@@ -314,8 +315,8 @@ async function closePlayer() {
     if (!w) watched.push({ id: current.id, title: current.title, seconds: 0 });
   }
   try { if (player && player.destroy) player.destroy(); } catch { /* ignore */ }
-  player = null; current = null;
-  $("player").classList.remove("on"); $("notice").classList.remove("on");
+  player = null; current = null; clearTimeout(quietT);
+  $("player").classList.remove("on", "quiet"); $("notice").classList.remove("on");
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   await refreshState();
 }
@@ -328,6 +329,14 @@ $("pp").onclick = () => {
   if (playing) { player.pauseVideo(); accrue(); playing = false; $("pp").textContent = "Play"; } else player.playVideo();
 };
 $("back10").onclick = () => { if (!player) return; const p = Math.max(0, player.getCurrentTime() - 10); lastPos = p; player.seekTo(p, true); };
+// Only shown when a parent allows skipping ahead; the skip is noted for the parent's history, not counted as watching
+$("fwd10").onclick = () => {
+  if (!player || !child.skip) return;
+  const now = player.getCurrentTime(), end = (player.getDuration() || current.dur) - 2;
+  const p = Math.min(end, now + 10);
+  if (p <= now) return;
+  skippedUnsent += p - now; lastPos = p; player.seekTo(p, true);
+};
 // Make the player's captions match the CC button. Off is the default; a child's choice lasts until the page reloads.
 function setCaps(p) {
   if (!p || p !== player) return;   // a later video has replaced this player
@@ -348,6 +357,21 @@ $("fs").onclick = () => {
   else notice("Turn the device sideways for a bigger picture");
 };
 $("close").onclick = async () => { await closePlayer(); loadList(); };
+
+// Sideways on a phone the controls float over the video: a tap on the video shows them (or hides them again),
+// and they fade after a few seconds of playing. Any tap on a control keeps them up a little longer.
+const sideways = matchMedia("(orientation: landscape) and (max-height: 500px)");
+let quietT = null;
+function wake() {
+  $("player").classList.remove("quiet"); clearTimeout(quietT);
+  quietT = setTimeout(() => { if (player && playing && sideways.matches) $("player").classList.add("quiet"); }, 3500);
+}
+$("shield").onclick = () => {
+  if ($("player").classList.contains("quiet") || !sideways.matches) wake();
+  else if (playing) { clearTimeout(quietT); $("player").classList.add("quiet"); }
+};
+document.querySelector("#player .ctl").addEventListener("click", wake, true);
+sideways.addEventListener("change", wake);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && player) { try { player.pauseVideo(); } catch { /* ignore */ } tick(true); }
 });
