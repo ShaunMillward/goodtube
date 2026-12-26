@@ -439,4 +439,10 @@ describe("video lengths for mindful mode", () => {
     const d = await (await call("/api/sync", { cookie })).json();
     expect(d.kv.map(x => x.k)).toEqual(["set:mindful"]);
   });
+  it("the show-watched-videos setting is accepted by sync", async () => {
+    const cookie = await signup();
+    await call("/api/sync", { cookie, method: "POST", body: { kv: [{ k: "set:showSeen", v: true }] } });
+    const d = await (await call("/api/sync", { cookie })).json();
+    expect(d.kv.map(x => [x.k, x.v])).toEqual([["set:showSeen", true]]);
+  });
 });

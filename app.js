@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.10";
-const BUILD_NOTE = "Progress bar for children";
+const VERSION = "3.1.11";
+const BUILD_NOTE = "Unwatched-only feed";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -362,6 +362,7 @@ let progress = load("progress", {});   // {videoId: {t, d, at}}  partly watched
 let videos = load("videos", []).filter(v => v && isVid(v.id));
 let speed = clampSpeed(load("speed", 1.25));
 let skipTimer = null, toastT = null, skipOn = load("skipOn", true);
+let showSeen = load("showSeen", false);   // watched videos stay out of the feed unless this is on (channel pages always show them)
 let mindful = load("mindful", false);     // mindful mode: ask how long to watch, show only videos that fit (synced)
 let mind = load("mindSession", null);     // this device's session: {budget: seconds or null for no limit, used, at, over}
 let lengths = load("lengths", {});        // {videoId: seconds}; 0 = unknown (live, or YouTube couldn't say)
@@ -460,6 +461,9 @@ function render(error) {
     const head = mkEl("div", "chead"); head.append(back, avatar(cur, 56), info); el.append(head);
     shown = shown.filter(v => chOf(v) === cur);
   } else if (filter && filter !== KIDS_FILTER) shown = shown.filter(v => tagsFor(v).includes(filter));
+  // Watched videos stay out of the feed unless "Show watched videos" is on; a channel's own page shows them all
+  let seenHidden = 0;
+  if (!cur && !showSeen) { const before = shown.length; shown = shown.filter(v => !seen[v.id]); seenHidden = before - shown.length; }
   if (mindOn() && mind.budget !== null) {
     if (mind.over) { el.append(mindOverBlock()); if (tab === "feed") scroller.scrollTo(0, 0); syncLayers(); return; }
     const left = mindLeft(mind);
@@ -473,8 +477,10 @@ function render(error) {
       shown = fit;
     }
   }
-  if (!shown.length && (cur || filter) && !mindOn()) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
+  if (!shown.length && seenHidden && !mindOn()) el.append(mkEl("div", "empty", "You're all caught up."));
+  else if (!shown.length && (cur || filter) && !mindOn()) el.append(mkEl("div", "empty", cur ? "No videos loaded for this channel yet." : `No videos tagged "${filter}" yet.`));
   for (const v of shown) el.append(card(v));
+  if (seenHidden) el.append(mkEl("p", "note seenNote", `${seenHidden} watched video${seenHidden === 1 ? "" : "s"} hidden. To see them, turn on Show watched videos in Settings, or open the channel.`));
   if (tab === "feed") scroller.scrollTo(0, y);
   syncLayers();
 }
@@ -753,7 +759,7 @@ let kvDirty = load("kvDirty", {});       // {"ch:UC…" | "link:id" | "set:x": n
 let kvSnap = load("kvSnap", {});         // the channels/links/settings the server last confirmed
 let lastSync = load("lastSync", 0);      // server time of the last pull
 let pushT = null, pulling = null;
-const kvNow = () => projectKv({ channels, linked, speed, skipOn, mindful });
+const kvNow = () => projectKv({ channels, linked, speed, skipOn, mindful, showSeen });
 function schedulePush(ms) { if (syncOn && !pushT) pushT = setTimeout(() => pushSync({ now: true }), ms); }
 function markDirty(id) {
   dirty[id] = (dirty[id] || 0) + 1; save("dirty", dirty);
@@ -805,14 +811,17 @@ function pullSync() {
         for (const it of d.items || []) remoteVids.add(it.v);
         let redraw = mergeRemote(d.items, seen, progress, dirty);
         if (redraw) { save("seen", seen); save("progress", progress); }
-        const applied = applyKv({ channels, linked, speed, skipOn, mindful }, d.kv, kvDirty);
+        const applied = applyKv({ channels, linked, speed, skipOn, mindful, showSeen }, d.kv, kvDirty);
         for (const { k, v } of d.kv || []) if (!kvDirty[k]) { if (v === null) delete kvSnap[k]; else kvSnap[k] = v; }
         save("kvSnap", kvSnap);
         if (applied.changed) {
-          const wasMindful = mindful;
-          ({ channels, linked, speed, skipOn, mindful } = applied.state);
+          const wasMindful = mindful, had = new Set(channels.map(c => c.id));
+          ({ channels, linked, speed, skipOn, mindful, showSeen } = applied.state);
+          // Channels this device didn't have (just signed in, or added on another device): load their videos now,
+          // not at the next refresh (a refresh that ran before the sync found no channels to load)
+          if (channels.some(c => !had.has(c.id))) setTimeout(() => refresh(), 0);
           mindful = !!mindful;
-          save("channels", channels); save("linked", linked); save("speed", speed); save("skipOn", skipOn); save("mindful", mindful);
+          save("channels", channels); save("linked", linked); save("speed", speed); save("skipOn", skipOn); save("mindful", mindful); save("showSeen", !!showSeen);
           if (mindful !== wasMindful) { showMindPill(); if (mindful) maybeAskMind(); else closeMindSheet(); }
           $("speed").value = String(speed); showSkip(); redraw = true;
         }
@@ -1413,6 +1422,7 @@ function renderSettings() {
   ]));
   // Feed
   box.append(group("Feed", [
+    switchRow("Show watched videos", "Off: only unwatched ones in your feed", showSeen, on => { showSeen = on; save("showSeen", on); noteLocal(); render(); }),
     goRow("Channels", String(channels.length), openChannels),
     goRow("Recent links", String(linked.length), () => { $("linkMsg").textContent = ""; renderLinks(); $("linkp").classList.add("on"); }),
   ]));

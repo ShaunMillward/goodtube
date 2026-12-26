@@ -2,6 +2,14 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.11] - 2026-12-26
+
+### Added
+- Your feed shows only videos you haven't watched; part-watched ones stay. A note at the bottom says how many watched videos are hidden, and "You're all caught up" shows when there's nothing new. **Show watched videos** in Settings brings them back, and syncs between your devices. A channel's own page always shows everything.
+
+### Fixed
+- Signing in on a new device could leave the feed empty until you pulled to refresh: the first refresh could run before your channels arrived from sync. Channels that arrive from sync now load straight away (including ones added on another device).
+
 ## [3.1.10] - 2026-12-26
 
 ### Changed

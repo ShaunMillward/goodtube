@@ -170,4 +170,10 @@ describe("mindful mode helpers", () => {
     expect(projectKv({ mindful: true })["set:mindful"]).toBe(true);
     expect(applyKv({}, [{ k: "set:mindful", v: true }]).state.mindful).toBe(true);
   });
+  it("the show-watched-videos setting syncs both ways", () => {
+    expect(projectKv({ showSeen: true })["set:showSeen"]).toBe(true);
+    expect(projectKv({ showSeen: false })["set:showSeen"]).toBe(false);
+    expect(applyKv({}, [{ k: "set:showSeen", v: true }]).state.showSeen).toBe(true);
+    expect(applyKv({ showSeen: true }, [{ k: "set:showSeen", v: false }]).state.showSeen).toBe(false);
+  });
 });
