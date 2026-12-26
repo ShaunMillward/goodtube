@@ -37,7 +37,8 @@ describe("classify", () => {
     expect(classify(1160, 1200)).toBe("seen");
   });
   it("ignores a peek under 15s and bad numbers", () => {
-    expect(classify(10, 600)).toBeNull();
+    expect(classify(10, 600)).toBe("progress");   // a few seconds in counts: resume from there
+    expect(classify(3, 600)).toBeNull();          // but not a video that was barely opened
     expect(classify(NaN, 600)).toBeNull();
     expect(classify(10, 0)).toBeNull();
   });

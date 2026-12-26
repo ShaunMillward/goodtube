@@ -2,6 +2,15 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.7] - 2026-12-26
+
+### Fixed
+- Children's watching could go unrecorded: if YouTube's "playing" report went missing (it can on iPhone), the device counted no time, so the video didn't appear in the parent's history and didn't count against the daily limit. Time now counts whenever the video is actually moving, and stops (giving the seconds back) if it sits still for 3 seconds. The Pause button sets the state itself too.
+- "Keep watching" (and resuming in your own feed) now starts 5 seconds into a video instead of 15, so a short look isn't lost. Real playback is often a few seconds behind the clock because of buffering.
+
+### Changed
+- Each child's watch report is noted in the Worker's logs (seconds played and position only), so a report that goes missing is easy to spot.
+
 ## [3.1.6] - 2026-12-23
 
 Versions now have three parts (major.minor.patch) and every update raises at least the last number, so the Settings footer shows whether a push has come through. This entry covers beta builds 3.1.0 (the security fixes) to 3.1.6: 3.1.1 always-light children's devices, input labels, HTTPS and no-index; 3.1.2 tab bar pinned on iPhone; 3.1.3 skip pill tappable in landscape; 3.1.4 screens scroll inside a fixed frame; 3.1.5 children's name bar.

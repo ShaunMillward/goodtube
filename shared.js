@@ -55,10 +55,12 @@ export function parseVid(input) {
 }
 
 /** Decides what a playback position means: "seen" (finished), "progress" (real watching), or null (a peek). */
+// Seconds into a video before it counts as started (so it resumes, and shows "Keep watching" for children)
+export const MIN_PROGRESS_S = 5;
 export function classify(t, d) {
   if (!d || !Number.isFinite(t) || !Number.isFinite(d)) return null;
   if (t / d >= 0.9 || d - t < 45) return "seen";
-  if (t >= 15) return "progress";
+  if (t >= MIN_PROGRESS_S) return "progress";
   return null;
 }
 

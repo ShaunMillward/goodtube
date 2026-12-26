@@ -177,6 +177,13 @@ describe("a child's device", () => {
     const r = await (await call("/api/kid/videos?fits=600", { cookie: child })).json();
     expect(r.items.map(i => [i.id, i.t])).toEqual([[vid("partWatch"), 600], [vid("fits600"), 0]]);
   });
+  it("shows a video watched for just a few seconds as 'keep watching'", async () => {
+    fakeYouTube();
+    // about 15 seconds on the clock, but YouTube buffered first: only 8 seconds of video played
+    await call("/api/kid/tick", { cookie: child, method: "POST", body: { v: vid("fits600"), played: 8, pos: 8, dur: 600 } });
+    const r = await (await call("/api/kid/videos?fits=900", { cookie: child })).json();
+    expect(r.items.find(i => i.id === vid("fits600")).t).toBe(8);
+  });
   it("counts ticks against today's budget, at most 35 seconds each", async () => {
     let r = await call("/api/kid/tick", { cookie: child, method: "POST", body: { v: vid("fits600"), played: 9999, pos: 50, dur: 600 } });
     expect((await r.json()).today).toMatchObject({ used: 35, budget: 1800, remaining: 1765 });

@@ -16,7 +16,7 @@ let budgetLeft = 0;            // seconds left today (from the server, counted d
 let sessionLeft = 0;           // seconds left in the session the child chose
 let watched = [];              // today's videos, for the finished screen
 let player = null, current = null, ytReady = null;
-let playing = false, lastNow = 0, unsent = 0, lastPos = 0, jumpOkUntil = 0, warned = false, everPlayed = false;
+let playing = false, lastNow = 0, unsent = 0, lastPos = 0, jumpOkUntil = 0, warned = false, everPlayed = false, stillFor = 0;
 let secTimer = null, tickTimer = null, ccOn = false;
 let today = null;              // the server's view of today: {remaining, reason, opens, closes, ...}
 let ask = null;                // today's latest request for more time: {status, minutes}
@@ -241,7 +241,7 @@ async function sendTick() {
 }
 
 async function play(v) {
-  current = v; warned = false; everPlayed = false; playing = false; unsent = 0; skippedUnsent = 0; lastPos = v.t || 0;
+  current = v; warned = false; everPlayed = false; playing = false; unsent = 0; skippedUnsent = 0; lastPos = v.t || 0; stillFor = 0;
   stopWaiting();
   $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true;
   $("slot").innerHTML = '<div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div>';
@@ -283,6 +283,17 @@ function everySecond() {
     if (!child.skip) { player.seekTo(lastPos, true); notice("Skipping ahead is turned off"); return; }
     skippedUnsent += pos - lastPos;
   }
+  // If YouTube never said "playing" (its state reports can go missing on iPhone) but the video is moving, it is
+  // playing: count this second and treat it as playing from now on, so the time reaches the history and budget
+  if (!playing && pos > lastPos + 0.3 && pos <= lastPos + 4) {
+    const d = pos - lastPos; unsent += d; budgetLeft -= d; sessionLeft -= d;
+    playing = true; $("pp").textContent = "Pause";
+    if (!everPlayed) { everPlayed = true; $("shield").hidden = false; }
+  }
+  // And the other way: counted as playing but not moving for 3 seconds (a pause or buffering YouTube didn't
+  // report) stops the count, and those seconds are given back
+  stillFor = playing && Math.abs(pos - lastPos) < 0.05 ? stillFor + 1 : 0;
+  if (stillFor >= 3) { unsent -= stillFor; budgetLeft += stillFor; sessionLeft += stillFor; stillFor = 0; playing = false; $("pp").textContent = "Play"; }
   lastPos = pos;
   const timeLeft = Math.min(sessionLeft, budgetLeft), videoLeft = dur - pos;
   $("tl").textContent = `${clock(timeLeft)} left`;
@@ -311,7 +322,11 @@ async function closePlayer() {
 async function finishVideo() { await closePlayer(); loadList(); }
 async function stopForTime() { await closePlayer(); showFinished(endReason()); }
 
-$("pp").onclick = () => { if (!player) return; if (playing) player.pauseVideo(); else player.playVideo(); };
+$("pp").onclick = () => {
+  if (!player) return;
+  // set the state here too, in case YouTube's own report of it goes missing
+  if (playing) { player.pauseVideo(); accrue(); playing = false; $("pp").textContent = "Play"; } else player.playVideo();
+};
 $("back10").onclick = () => { if (!player) return; const p = Math.max(0, player.getCurrentTime() - 10); lastPos = p; player.seekTo(p, true); };
 // Make the player's captions match the CC button. Off is the default; a child's choice lasts until the page reloads.
 function setCaps(p) {

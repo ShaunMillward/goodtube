@@ -15,7 +15,7 @@ import {
   startSession, startChildSession, saveItems, log,
 } from "./core.js";
 import { fetchChannelFeed, parseFeedEntries, storeFeed, ensureDetails } from "./videos.js";
-import { classify } from "../shared.js";
+import { classify, MIN_PROGRESS_S } from "../shared.js";
 
 export const COLORS = ["green", "blue", "purple", "orange", "pink", "teal"];
 const SESSION_CHOICES = [10, 15, 20, 30, 45, 60];
@@ -387,6 +387,7 @@ export async function handleChild(request, env, url, route, method, account) {
         .bind(kid.id, day, v, skipped, Math.round(Math.min(pos, dur)), Math.round(dur)));
     }
     if (writes.length) await db.batch(writes);
+    log("kid_tick", { played, pos: okPos ? Math.round(pos) : null });   // so a report that went missing shows in the Worker's logs
     // Progress, so part-watched videos resume and finished ones drop off the list
     if (v && okPos) {
       const kind = classify(pos, dur);
@@ -464,7 +465,7 @@ export async function fittingVideos(env, profileId, settings, fits, now = Date.n
   const maxLen = cleanSettings(settings).longest * 60;
   return rows
     .filter(r => r.dur >= MIN_VIDEO_S && !r.age && !r.seen && r.dur <= maxLen)
-    .map(r => ({ id: r.vid, title: r.title, author: r.author, published: r.published, dur: r.dur, t: r.t >= 15 ? r.t : 0, pu: r.pu || 0 }))
+    .map(r => ({ id: r.vid, title: r.title, author: r.author, published: r.published, dur: r.dur, t: r.t >= MIN_PROGRESS_S ? r.t : 0, pu: r.pu || 0 }))
     .filter(r => r.dur - r.t <= fits)
     .sort((a, b) => (b.t > 0) - (a.t > 0) || (a.t > 0 ? b.pu - a.pu : 0) || (b.published > a.published ? 1 : b.published < a.published ? -1 : 0))
     .slice(0, LIST_SIZE)
