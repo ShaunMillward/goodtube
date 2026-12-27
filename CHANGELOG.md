@@ -2,6 +2,16 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.12] - 2026-12-27
+
+### Fixed
+- "Couldn't load 19 of 31 channels (error 502; YouTube replied 429)" much less often. YouTube limits how often cloud servers can read its free channel feeds, so the Worker now:
+  - serves a channel read in the last 15 minutes from the database, so your devices and your children's devices share one read instead of each asking YouTube;
+  - when YouTube refuses, reads the channel with the YouTube Data API instead (needs `YT_API_KEY`; 1 quota unit per channel);
+  - if that fails too, sends the last saved videos rather than an error.
+- Feed problems are explained in plain English, without error codes: "Couldn't check Mark Rober and Tom Scott for new videos just now, so you're seeing the last saved ones." The note is shown in a calm grey box, stays put until the next refresh (it used to vanish when video lengths arrived), and GoodTube tries again by itself after 5 minutes. With no connection at all it says "You're offline. Showing your saved videos."
+- "Couldn't reach the server." now reads "Couldn't connect. Check your internet connection and try again."
+
 ## [3.1.11] - 2026-12-26
 
 ### Added

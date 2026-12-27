@@ -14,7 +14,7 @@ import {
   CHANNEL_RE, VIDEO_RE, MAX_PASSWORD, json, text, randomHex, readBody, iterations, hashPassword, verifyPassword,
   startSession, startChildSession, saveItems, log,
 } from "./core.js";
-import { fetchChannelFeed, parseFeedEntries, storeFeed, ensureDetails } from "./videos.js";
+import { channelFeed, storeFeed, ensureDetails } from "./videos.js";
 import { classify, MIN_PROGRESS_S } from "../shared.js";
 
 export const COLORS = ["green", "blue", "purple", "orange", "pink", "teal"];
@@ -437,8 +437,8 @@ async function refreshFeeds(env, profileId, now, max = FEEDS_PER_CALL) {
   ).bind(profileId).all();
   const stale = (results || []).filter(r => now - r.fetched > FEED_STALE_MS).slice(0, max);
   await Promise.all(stale.map(async r => {
-    const feed = await fetchChannelFeed(r.cid);
-    if (feed.xml) await storeFeed(env.DB, r.cid, parseFeedEntries(feed.xml), now);
+    const feed = await channelFeed(env, r.cid, now);
+    if (feed.store) await storeFeed(env.DB, r.cid, feed.entries, now);
   }));
 }
 

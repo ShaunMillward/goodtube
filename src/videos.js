@@ -4,7 +4,7 @@
 // channel_feeds   when each channel's feed was last read
 // video_meta      length, age restriction and made-for-kids flag from the YouTube Data API, fetched once
 
-import { CHANNEL_RE, VIDEO_RE, log } from "./core.js";
+import { CHANNEL_RE, VIDEO_RE, log, ensureSchema } from "./core.js";
 import { upstream, FEED_HEADERS, FEED_CACHE, feedUrl, decodeEntities, dropEntries } from "./youtube.js";
 
 const pick = (s, re) => (s.match(re) || [])[1];
@@ -48,6 +48,89 @@ export async function fetchChannelFeed(id) {
     }
     codes.push(all.status);
   } catch { codes.push("net"); }
+  return { codes };
+}
+
+export const FEED_FRESH_MS = 15 * 60 * 1000;   // a channel read this recently is served from the database
+const FEED_SIZE = 15;                           // what YouTube's own feed returns
+
+const escXml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** [{vid, title, author, published}] -> a minimal Atom feed in the same shape as YouTube's, for the app to read. */
+export function feedXml(entries) {
+  const items = entries.map(e => `<entry><yt:videoId>${escXml(e.vid)}</yt:videoId><title>${escXml(e.title)}</title>` +
+    `<author><name>${escXml(e.author)}</name></author><published>${escXml(e.published)}</published></entry>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">${items.join("")}</feed>`;
+}
+
+/** The newest videos saved for a channel, and when its feed was last read (0 if never). */
+async function savedFeed(db, cid) {
+  const [f, v] = await db.batch([
+    db.prepare("SELECT fetched FROM channel_feeds WHERE cid = ?1").bind(cid),
+    db.prepare("SELECT vid, title, author, published FROM channel_videos WHERE cid = ?1 ORDER BY published DESC LIMIT ?2").bind(cid, FEED_SIZE),
+  ]);
+  return { fetched: ((f.results || [])[0] || {}).fetched || 0, entries: v.results || [] };
+}
+
+/** One page of a playlist from the YouTube Data API (1 quota unit). Returns {entries} or {code}. */
+async function playlistPage(key, playlistId) {
+  const q = new URLSearchParams({
+    part: "snippet,contentDetails", playlistId, maxResults: String(FEED_SIZE),
+    fields: "items(snippet(title,channelTitle,resourceId(videoId)),contentDetails(videoPublishedAt))",
+  });
+  let res;
+  try { res = await upstream(`https://www.googleapis.com/youtube/v3/playlistItems?${q}`, { headers: { "X-Goog-Api-Key": key } }); }
+  catch { return { code: "net" }; }
+  if (!res.ok) return { code: res.status };
+  const entries = [];
+  for (const it of (await res.json()).items || []) {
+    const vid = it.snippet && it.snippet.resourceId && it.snippet.resourceId.videoId;
+    const published = it.contentDetails && it.contentDetails.videoPublishedAt;   // missing for private videos
+    if (!vid || !VIDEO_RE.test(vid) || !published) continue;
+    entries.push({ vid, title: String(it.snippet.title || "").slice(0, 300), author: String(it.snippet.channelTitle || "").slice(0, 120), published });
+  }
+  return { entries };
+}
+
+/**
+ * Reads a channel's long-form uploads with the YouTube Data API, for when YouTube refuses the free feed.
+ * Uses the long-form playlist (1 unit), or all uploads minus Shorts if a channel doesn't have one (2 units).
+ */
+export async function fetchChannelApi(key, id) {
+  const long = await playlistPage(key, `UULF${id.slice(2)}`);
+  if (long.entries || long.code !== 404) return long;
+  const [all, shorts] = await Promise.all([playlistPage(key, `UU${id.slice(2)}`), playlistPage(key, `UUSH${id.slice(2)}`)]);
+  if (!all.entries) return all;
+  const drop = new Set((shorts.entries || []).map(e => e.vid));
+  return { entries: all.entries.filter(e => !drop.has(e.vid)) };
+}
+
+/**
+ * A channel's latest long-form videos, trying in turn: the saved copy if it was read in the last 15 minutes,
+ * YouTube's free feed, the YouTube Data API (when a key is set), then the saved copy however old.
+ * Returns {xml, entries, source, store} where store says the entries are new and worth saving,
+ * or {codes} when nothing worked and nothing is saved.
+ */
+export async function channelFeed(env, id, now = Date.now()) {
+  let saved = { fetched: 0, entries: [] };
+  if (env.DB) {
+    try { await ensureSchema(env.DB); saved = await savedFeed(env.DB, id); }
+    catch (e) { log("saved_feed_error", { error: String(e.message).slice(0, 100) }); }
+    if (saved.fetched && now - saved.fetched < FEED_FRESH_MS) return { xml: feedXml(saved.entries), entries: saved.entries, source: "saved", store: false };
+  }
+  const rss = await fetchChannelFeed(id);
+  if (rss.xml) return { xml: rss.xml, entries: parseFeedEntries(rss.xml), source: "youtube", store: true };
+  const codes = [...rss.codes];
+  if (env.YT_API_KEY) {
+    const api = await fetchChannelApi(env.YT_API_KEY, id);
+    if (api.entries) {
+      log("feed_via_api", { cid: id, rss: codes.join(",") });
+      return { xml: feedXml(api.entries), entries: api.entries, source: "api", store: true };
+    }
+    codes.push(`api ${api.code}`);
+  }
+  log("feed_failed", { cid: id, codes: codes.join(","), saved: saved.entries.length });
+  if (saved.entries.length) return { xml: feedXml(saved.entries), entries: saved.entries, source: "old", store: false };
   return { codes };
 }
 

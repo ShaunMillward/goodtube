@@ -25,7 +25,7 @@
 // Routes (all under /api; "any" = passcode or account, "acct" = account only):
 //   GET  /api/config            public   {"liveHost","watchUrl","sync","accounts","kids"}
 //   GET  /api/check             any      "ok" if the passcode or session is valid
-//   GET  /api/feed?id=UC...     any      channel's long-form videos feed (XML)
+//   GET  /api/feed?id=UC...     any      channel's long-form videos feed (XML; X-Feed says saved/youtube/api/old)
 //   GET  /api/resolve?handle=@n any      {"id","name","avatar"}
 //   GET  /api/channel?id=UC...  any      {"id","name","avatar"}
 //   GET  /api/video?id=VIDEOID  any      {"id","title","author"}
@@ -68,7 +68,7 @@
 import { BadRequest, CHANNEL_RE, DUMMY_HASH, DUMMY_SALT, HANDLE_RE, KV_UPSERT, MAX_PASSWORD, MAX_SYNC_ITEMS, MIN_PASSWORD, SEC_HEADERS, USERNAME_RE, VIDEO_RE, checkPasscode, cleanItem, cleanKv, ensureSchema, hashPassword, ip, iterations, json, limited, log, makeToken, randomHex, readBody, readToken, saveItems, sessionCookie, sessionUser, startSession, text, verifyPassword } from "./src/core.js";
 import { scrape, upstream } from "./src/youtube.js";
 import { handleAdmin, isAdminName } from "./src/admin.js";
-import { fetchChannelFeed, lengthsFor, parseFeedEntries, storeFeed } from "./src/videos.js";
+import { channelFeed, lengthsFor, storeFeed } from "./src/videos.js";
 import { handleParentKids, handleChild, deleteChildrenStatements } from "./src/kids.js";
 
 export default {
@@ -85,7 +85,7 @@ export default {
   },
 };
 
-const FEED_STORE_MS = 15 * 60 * 1000, MAX_KV_ROWS = 2000, MAX_PROGRESS_ROWS = 50000;
+const MAX_KV_ROWS = 2000, MAX_PROGRESS_ROWS = 50000;
 const POSTS = ["/sync", "/handoff", "/progress", "/signup", "/login", "/logout", "/password", "/account/delete", "/pin", "/kid/tick", "/kid/ask", "/kid/exit", "/admin/delete"];
 const POST_RE = /^\/profiles(\/[0-9a-f]{32}(\/(handover|extra|end|hide|answer|delete))?)?$/;
 
@@ -215,17 +215,14 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
   if (route === "/feed") {
     const id = url.searchParams.get("id") || "";
     if (!CHANNEL_RE.test(id)) return text("bad id", 400);
-    const feed = await fetchChannelFeed(id);
+    const feed = await channelFeed(env, id);
     if (!feed.xml) return text(`upstream failed: ${[...new Set(feed.codes)].join(",")}`, 502);
-    // Keep the shared video store fresh for children's lists, without delaying this response
-    // (at most once every 15 minutes per channel, so reloading feeds can't run up database writes)
-    if (env.DB && ctx && ctx.waitUntil) {
-      ctx.waitUntil(ensureSchema(env.DB)
-        .then(() => env.DB.prepare("SELECT fetched FROM channel_feeds WHERE cid = ?1").bind(id).first())
-        .then(f => (f && Date.now() - f.fetched < FEED_STORE_MS ? null : storeFeed(env.DB, id, parseFeedEntries(feed.xml))))
-        .catch(e => log("store_feed_error", { error: String(e.message).slice(0, 100) })));
+    // Keep the shared video store fresh for children's lists and other devices, without delaying this response
+    if (feed.store && env.DB && ctx && ctx.waitUntil) {
+      ctx.waitUntil(storeFeed(env.DB, id, feed.entries).catch(e => log("store_feed_error", { error: String(e.message).slice(0, 100) })));
     }
-    return new Response(feed.xml, { headers: { ...SEC_HEADERS, "Content-Type": "application/xml; charset=utf-8" } });
+    // "old" tells the app these are the last saved videos because YouTube couldn't be reached
+    return new Response(feed.xml, { headers: { ...SEC_HEADERS, "Content-Type": "application/xml; charset=utf-8", "X-Feed": feed.source } });
   }
 
   if (route === "/resolve") {

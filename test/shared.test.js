@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect, eachCase } from "./expect.js";
-import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv } from "../shared.js";
+import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv, feedMessage } from "../shared.js";
 
 describe("parseVid", () => {
   eachCase(it, [
@@ -175,5 +175,32 @@ describe("mindful mode helpers", () => {
     expect(projectKv({ showSeen: false })["set:showSeen"]).toBe(false);
     expect(applyKv({}, [{ k: "set:showSeen", v: true }]).state.showSeen).toBe(true);
     expect(applyKv({ showSeen: true }, [{ k: "set:showSeen", v: false }]).state.showSeen).toBe(false);
+  });
+});
+
+describe("feedMessage", () => {
+  const fail = (name, code = "error 502") => Object.assign(new Error(`${name} (${code})`), { code });
+  it("says nothing when every channel loaded", () => {
+    expect(feedMessage([], [], 5)).toBe("");
+  });
+  it("names up to three channels, without codes", () => {
+    const m = feedMessage([fail("Veritasium")], ["Tom Scott"], 10);
+    expect(m.soft).toBe(true);
+    expect(m.text).toBe("Couldn't check Veritasium and Tom Scott for new videos just now, so you're seeing the last saved ones. GoodTube will try again in a few minutes.");
+  });
+  it("joins three names with a comma and 'and'", () => {
+    expect(feedMessage([fail("A"), fail("B")], ["C"], 9).text.startsWith("Couldn't check A, B and C for")).toBe(true);
+    expect(feedMessage([fail("A")], [], 9).text.startsWith("Couldn't check A for")).toBe(true);
+  });
+  it("counts channels when more than three couldn't be checked", () => {
+    const m = feedMessage([fail("A"), fail("B"), fail("C", "skipped"), fail("D")], [], 31);
+    expect(m.text.startsWith("Couldn't check 4 channels for new videos")).toBe(true);
+    expect(/error|502|429|skipped/.test(m.text)).toBe(false);
+  });
+  it("says 'any channels' when none could be checked", () => {
+    expect(feedMessage([fail("A"), fail("B")], [], 2).text.startsWith("Couldn't check any channels")).toBe(true);
+  });
+  it("says you're offline when nothing could connect", () => {
+    expect(feedMessage([fail("A", "no connection"), fail("B", "no connection")], [], 2).text).toBe("You're offline. Showing your saved videos.");
   });
 });

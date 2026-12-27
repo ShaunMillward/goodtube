@@ -69,7 +69,7 @@ API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or a
 | --- | --- | --- |
 | `/api/config` | public | `{liveHost, watchUrl, sync, accounts, kids}` (not sensitive) |
 | `/api/check` | any | `ok` if the passcode or session is valid |
-| `/api/feed?id=UC...` | any | A channel's feed (XML) |
+| `/api/feed?id=UC...` | any | A channel's latest long-form videos (Atom XML). Served from the database if the channel was read in the last 15 minutes; otherwise from YouTube's feed, then the YouTube Data API if YouTube refuses (with `YT_API_KEY`), then the last saved copy. The `X-Feed` header says which: `saved`, `youtube`, `api` or `old` (last saved, because YouTube couldn't be reached) |
 | `/api/resolve?handle=@name` | any | `{id, name, avatar}` for a channel handle |
 | `/api/channel?id=UC...` | any | `{id, name, avatar}` for a channel ID |
 | `/api/video?id=VIDEOID` | any | `{id, title, author}` for a video |
@@ -218,7 +218,7 @@ On a child's device, GoodTube asks how long they want to watch, then shows up to
 
 **Limits.** Children's profiles limit what GoodTube shows, not the whole device: a child can still open YouTube in a browser or the YouTube app, so use Screen Time (iPhone, iPad) or Family Link (Android) alongside it. Video lengths, age restrictions and the Shorts filter come from YouTube; anything YouTube can't describe isn't offered. "Today" uses the household's time zone (`TIMEZONE`, default `Europe/London`).
 
-**The YouTube Data API key.** Video lengths come from Google's YouTube Data API, which is free (a project gets 10,000 quota units a day; GoodTube uses about 1 unit per 50 new videos, and stores lengths so it never looks a video up twice). Signed in to your own Google account:
+**The YouTube Data API key.** Video lengths come from Google's YouTube Data API, which is free (a project gets 10,000 quota units a day; GoodTube uses about 1 unit per 50 new videos, and stores lengths so it never looks a video up twice). The key is also the backup for channel feeds: when YouTube refuses the free feed, a channel is read through the API for 1 unit (2 if it has no long-form playlist), at most once every 15 minutes per channel, so even 30 channels refused all day stay well under the daily limit. Signed in to your own Google account:
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com), create a project (e.g. "goodtube").
 2. **APIs & Services → Library**: enable **YouTube Data API v3**.
@@ -263,7 +263,7 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 | Forgot password | There's no email reset. An admin can delete the account (see [Accounts and sync](#accounts-and-sync)) so it can be created again; its synced data is lost |
 | "Couldn't reach the server" | The `/api` routes aren't reaching the Worker (check `wrangler.jsonc` was deployed), or the phone is offline |
 | Site loads but you see a "Not found" page | The static files weren't published. Check the build log and `.assetsignore` |
-| Feed shows error 502/503 | YouTube is rate-limiting or refusing the Worker's requests. Wait 10-15 minutes. The app already limits how often it asks |
+| Feed says "Couldn't check … for new videos just now" | YouTube refused the Worker's requests and there was no `YT_API_KEY` backup (or it failed), so you're seeing the last saved videos. GoodTube tries again after 5 minutes. Add `YT_API_KEY` so refused channels are read through the API instead; the browser console lists the details |
 | A handle won't resolve | Paste the channel's `UC...` ID instead |
 | Update not showing | Check the version at the bottom of Settings: every update raises at least the last number (3.1.6, then 3.1.7). If it's still the old one, tap it to clear caches and reload |
 | No "Open in Safari" button | It only shows in the iPhone/iPad Home Screen app |

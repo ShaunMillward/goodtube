@@ -4,6 +4,7 @@ import worker from "../worker.js";
 import { cleanItem, cleanKv, readToken, makeToken, hashPassword, verifyPassword, ensureSchema, _resetSchemaFlag } from "../src/core.js";
 import { decodeEntities, parseChannelPage, dropEntries } from "../src/youtube.js";
 import { fakeD1 } from "./fake-d1.js";
+import { storeFeed, feedXml, parseFeedEntries } from "../src/videos.js";
 
 const BASE = "https://gt.example";
 let env;
@@ -108,6 +109,59 @@ describe("feed", () => {
   it("turns network failures into a 502, not a crash", async () => {
     stubGlobal("fetch", async () => { throw new Error("boom"); });
     expect((await call(`/api/feed?id=${ID}`, { pass: "alpha-long-phrase" })).status).toBe(502);
+  });
+  const saved = { vid: "SAVED000001", title: "Saved & sound", author: "Chan", published: "2026-12-01T10:00:00+00:00" };
+  const apiItem = (vid, published = "2026-12-20T10:00:00Z") =>
+    ({ snippet: { title: `T ${vid}`, channelTitle: "Chan", resourceId: { videoId: vid } }, contentDetails: { videoPublishedAt: published } });
+  it("serves a channel read in the last 15 minutes from the database without asking YouTube", async () => {
+    await ensureSchema(env.DB);
+    await storeFeed(env.DB, ID, [saved], Date.now() - 60000);
+    stubGlobal("fetch", async () => { throw new Error("YouTube should not be asked"); });
+    const r = await call(`/api/feed?id=${ID}`, { pass: "alpha-long-phrase" });
+    expect(r.headers.get("X-Feed")).toBe("saved");
+    expect(parseFeedEntries(await r.text())).toEqual([saved]);
+  });
+  it("uses the YouTube Data API when YouTube refuses the feed, with the key in a header", async () => {
+    env.YT_API_KEY = "test-key";
+    const urls = [];
+    stubGlobal("fetch", async (url, init) => {
+      urls.push(url);
+      if (url.startsWith("https://www.youtube.com/")) return new Response("", { status: 429 });
+      expect(init.headers["X-Goog-Api-Key"]).toBe("test-key");
+      // a private video has no publish date and is left out
+      return Response.json({ items: [apiItem("APIVID00001"), { snippet: { title: "Private video", resourceId: { videoId: "PRIVATE0001" } }, contentDetails: {} }] });
+    });
+    const r = await call(`/api/feed?id=${ID}`, { pass: "alpha-long-phrase" });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("X-Feed")).toBe("api");
+    expect(parseFeedEntries(await r.text()).map(e => e.vid)).toEqual(["APIVID00001"]);
+    expect(urls.some(u => u.includes("test-key"))).toBe(false);
+    expect(urls.filter(u => u.includes("playlistItems")).length).toBe(1);   // 1 quota unit
+  });
+  it("uses all uploads minus Shorts from the API when a channel has no long-form playlist", async () => {
+    env.YT_API_KEY = "test-key";
+    stubGlobal("fetch", async url => {
+      if (url.startsWith("https://www.youtube.com/")) return new Response("", { status: 429 });
+      if (url.includes("playlistId=UULF")) return new Response("", { status: 404 });
+      if (url.includes("playlistId=UUSH")) return Response.json({ items: [apiItem("SHORT000001")] });
+      return Response.json({ items: [apiItem("LONG0000001"), apiItem("SHORT000001")] });
+    });
+    const body = await (await call(`/api/feed?id=${ID}`, { pass: "alpha-long-phrase" })).text();
+    expect(parseFeedEntries(body).map(e => e.vid)).toEqual(["LONG0000001"]);
+  });
+  it("falls back to the last saved videos, however old, when YouTube and the API both fail", async () => {
+    env.YT_API_KEY = "test-key";
+    await ensureSchema(env.DB);
+    await storeFeed(env.DB, ID, [saved], Date.now() - 6 * 3600000);
+    stubGlobal("fetch", async () => new Response("", { status: 403 }));
+    const r = await call(`/api/feed?id=${ID}`, { pass: "alpha-long-phrase" });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("X-Feed")).toBe("old");
+    expect(parseFeedEntries(await r.text()).map(e => e.vid)).toEqual(["SAVED000001"]);
+  });
+  it("feedXml escapes titles so they read back exactly", () => {
+    const e = { vid: "ESC00000001", title: `<b>"Tom" & Jerry's</b>`, author: "A&B", published: "2026-01-01T00:00:00Z" };
+    expect(parseFeedEntries(feedXml([e]))).toEqual([e]);
   });
 });
 

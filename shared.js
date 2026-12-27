@@ -206,3 +206,16 @@ export function applyKv(state, entries, dirty = {}) {
   linked = [...linked].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
   return { state: { channels, linked, speed, skipOn, mindful, showSeen }, changed };
 }
+
+/** A plain-English note about channels that couldn't be checked, or "" when everything loaded. */
+export function feedMessage(failed, oldNames, total) {
+  const names = failed.map(e => e.message.replace(/ \([^)]*\)$/, "")).concat(oldNames);
+  if (!names.length) return "";
+  if (failed.length === total && failed.every(e => e.code === "no connection")) {
+    return { text: "You're offline. Showing your saved videos.", soft: true };
+  }
+  const who = names.length === total ? "any channels"
+    : names.length <= 3 ? names.slice(0, -1).join(", ") + (names.length > 1 ? " and " : "") + names[names.length - 1]
+    : `${names.length} channels`;
+  return { text: `Couldn't check ${who} for new videos just now, so you're seeing the last saved ones. GoodTube will try again in a few minutes.`, soft: true };
+}

@@ -1,9 +1,9 @@
-import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft } from "./shared.js";
+import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft, feedMessage } from "./shared.js";
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.11";
-const BUILD_NOTE = "Unwatched-only feed";
+const VERSION = "3.1.12";
+const BUILD_NOTE = "Fewer feed errors";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -66,7 +66,7 @@ $("f_pass").onsubmit = async e => {
     if (account) await signOutAccount({ quiet: true });
     pass = v; save("pass", pass); $("pass").value = ""; $("lockmsg").textContent = "";
     $("lock").classList.remove("on"); refresh(); openPending();
-  } catch { $("lockmsg").textContent = "Couldn't reach the server."; }
+  } catch { $("lockmsg").textContent = "Couldn't connect. Check your internet connection and try again."; }
 };
 const LOGIN_ERRORS = {
   401: { login: "Username or password not recognised.", passcode: "Passcode not accepted." },
@@ -76,7 +76,7 @@ const LOGIN_ERRORS = {
 async function accountRequest(path, body) {
   $("lockmsg").textContent = path === "/signup" ? "Creating your account…" : "Signing in…";
   let r;
-  try { r = await postJson(path, body); } catch { $("lockmsg").textContent = "Couldn't reach the server."; return null; }
+  try { r = await postJson(path, body); } catch { $("lockmsg").textContent = "Couldn't connect. Check your internet connection and try again."; return null; }
   if (r.ok) return (await r.json()).username;
   const err = (await r.json().catch(() => ({}))).error;
   $("lockmsg").textContent = r.status === 429 ? "Too many tries. Wait a minute."
@@ -145,7 +145,7 @@ function renderAccount(box) {
           : r.status === 400 ? "Use a password of at least 12 characters." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't change it. Try again.";
         msg.style.color = r.ok ? "var(--ink)" : "";   // success isn't an error
         if (r.ok) { cur.value = nw.value = ""; pwRow.hidden = true; if (kidsData) kidsData.hasPin = false; }
-      } catch { msg.textContent = "Couldn't reach the server."; }
+      } catch { msg.textContent = "Couldn't connect. Check your internet connection and try again."; }
     }));
     box.append(mkEl("button", "pill2", "Change password", () => { pwRow.hidden = !pwRow.hidden; }), pwRow,
       mkEl("button", "pill2", "Sign out", () => signOutAccount()),
@@ -160,7 +160,7 @@ function renderAccount(box) {
         if (!r.ok) { msg.textContent = r.status === 401 ? "Password not recognised." : "Couldn't delete it. Try again."; return; }
         account = null; save("account", null); syncOn = false; clearSynced(); save("lastUser", "");
         kidsData = null; showTabs(); closeScreens(); setTab("feed"); render(); showLock("Your account has been deleted.", "pass");
-      } catch { msg.textContent = "Couldn't reach the server."; }
+      } catch { msg.textContent = "Couldn't connect. Check your internet connection and try again."; }
     };
     box.append(del, msg);
     return;
@@ -204,7 +204,7 @@ async function renderPeople(box) {
           msg.textContent = r.ok ? `${u.username}'s account has been removed.` : r.status === 401 ? "Password not recognised."
             : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't remove it. Try again.";
           if (r.ok) { toast(`${u.username}'s account has been removed.`, 3000); sec.remove(); renderPeople(box); }
-        } catch { msg.textContent = "Couldn't reach the server."; }
+        } catch { msg.textContent = "Couldn't connect. Check your internet connection and try again."; }
       }));
     }
     sec.append(row);
@@ -433,7 +433,12 @@ function card(v) {
   d.append(open, desc); return d;
 }
 
+// The last refresh's note about channels that couldn't be checked; kept until the next refresh so later
+// re-renders (video lengths arriving, sync) don't wipe it
+let feedMsg = "";
 function render(error) {
+  if (error !== undefined) feedMsg = error;
+  error = chan ? "" : feedMsg;
   const y = tab === "feed" ? scroller.scrollTop : feedScroll; // keep your place in the list
   showMindPill();
   if (filter && !(filter === KIDS_FILTER ? hasKidsChannels() : allTags().includes(filter))) { filter = ""; save("filter", ""); }
@@ -451,7 +456,11 @@ function render(error) {
     if (installEvt) tip.append(mkEl("button", "", "Install", async () => { installEvt.prompt(); installEvt = null; render(); }));
     tip.append(x); el.append(tip);
   }
-  if (error) el.append(mkEl("div", "err", error));
+  if (error) {
+    const soft = typeof error === "object", note = mkEl("div", soft ? "feedNote" : "err", soft ? error.text : error);
+    note.setAttribute("role", "status");
+    el.append(note);
+  }
   if (!channels.length) { el.append(mkEl("div", "empty", "Welcome to GoodTube. Tap Channels to add a channel by its @handle, or tap ? for a quick guide.")); return; }
   const cur = chan && channels.find(c => c.id === chan);
   let shown = videos.filter(v => visible().includes(chOf(v)));
@@ -498,7 +507,7 @@ async function pool(items, n, fn) {
 }
 
 // One refresh at a time: the button, returning to the app and backfill() can all ask for one.
-let refreshing = null;
+let refreshing = null, retryT = 0;
 function refresh(force) {
   if (!refreshing) refreshing = doRefresh(force === true).finally(() => { refreshing = null; });
   return refreshing;
@@ -526,6 +535,7 @@ async function doRefresh(force) {
   try {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     let throttled = false;
+    const oldNames = [];
     const ttl = (force ? 3 : 15) * 60000;   // reuse a channel's feed fetched recently
     const results = await pool(channels, 4, async c => {   // every channel, children's too, so the Children's filter is ready
       const hit = chCache[c.id];
@@ -541,7 +551,8 @@ async function doRefresh(force) {
         throw Object.assign(new Error(`${c.name} (error ${r.status})`), { code: `error ${r.status}`, why });
       }
       const items = parseFeed(await r.text(), c);
-      chCache[c.id] = { at: Date.now(), items };
+      if (r.headers.get("X-Feed") === "old") oldNames.push(c.name);   // YouTube couldn't be reached: last saved videos
+      else chCache[c.id] = { at: Date.now(), items };
       return items;
     });
     for (const id of Object.keys(chCache)) if (!channels.some(c => c.id === id)) delete chCache[id];   // forget removed channels
@@ -549,23 +560,24 @@ async function doRefresh(force) {
     if (results.some(r => r.status === "rejected" && r.reason instanceof AuthError)) return authLost();
     const ok = results.filter(r => r.status === "fulfilled").flatMap(r => r.value);
     const failedRs = results.filter(r => r.status === "rejected").map(r => r.reason);
-    const failedList = failedRs.map(e => e.message);
     const failedIds = channels.filter((c, i) => results[i].status === "rejected").map(c => c.id);
     if (ok.length) {
       // keep last-known videos from any channel that failed this time
       videos = capFeed(ok.concat(videos.filter(v => failedIds.includes(v.cid))));
       save("videos", videos);
     }
-    const why0 = (failedRs.find(e => e.why) || {}).why;
-    const msg = !failedRs.length ? "" : failedRs.length > 3
-      ? `Couldn't load ${failedRs.length} of ${results.length} channels (${[...new Set(failedRs.filter(e => e.code !== "skipped").map(e => e.code))].join(", ")}${why0 ? "; YouTube replied " + why0 : ""}).${throttled ? " YouTube is limiting requests, so I stopped early." : ""} Showing saved videos. Wait 10 to 15 minutes before trying again.`
-      : "Couldn't load: " + failedList.join(", ");
-    if (!failedRs.length) { lastOk = Date.now(); save("lastOk", lastOk); }
+    // The details are for debugging; people see a plain message
+    if (failedRs.length) console.warn("Feed refresh failed for", failedRs.map(e => `${e.message}${e.why ? " " + e.why : ""}`));
+    const msg = feedMessage(failedRs, oldNames, results.length);
+    if (!failedRs.length && !oldNames.length) { lastOk = Date.now(); save("lastOk", lastOk); }
     fetchLengths();
     render(msg);
+    // Try again by itself in a few minutes, so a hiccup at YouTube clears without anyone pressing refresh
+    clearTimeout(retryT);
+    if (msg) retryT = setTimeout(() => { if (!document.hidden && authed()) refresh(true); }, 5 * 60000);
     backfill();
     pullSync();
-  } catch { render("Could not reach the feed. Showing the last saved list."); }
+  } catch { render({ text: "Couldn't check for new videos. Showing your saved videos.", soft: true }); }
   setRefreshing(false);
 }
 
@@ -1104,7 +1116,7 @@ function openPin() {
         const r = await kidApi("/pin", { password: pw.value, pin: pin.value });
         if (r.ok) { kidsData.hasPin = true; kidsData.pinLocked = false; toast("PIN saved. It works on every device.", 3000); closeSub(); renderChildren(); if (tab === "set") renderSettings(); return; }
         msg.textContent = r.status === 401 ? "Password not recognised." : r.status === 429 ? "Too many tries. Wait a minute." : "Couldn't save the PIN.";
-      } catch { msg.textContent = "Couldn't reach the server."; }
+      } catch { msg.textContent = "Couldn't connect. Check your internet connection and try again."; }
     };
     f.append(mkEl("p", "note", "You'll need the PIN to take a device back from a child. It's the same on every device, and setting it needs your account password."), pw, pin, go, msg);
     body.append(f);
@@ -1155,7 +1167,7 @@ async function handOver(k) {
     if (!r.ok) { msg.textContent = r.status === 409 ? "Set a parent PIN first." : "Couldn't hand the device over. Try again."; return; }
     save("child", { id: k.id, name: k.name });
     location.replace("/kid.html");
-  } catch { msg.textContent = "Couldn't reach the server."; }
+  } catch { msg.textContent = "Couldn't connect. Check your internet connection and try again."; }
 }
 
 function childForm(k, msg, done) {
@@ -1233,7 +1245,7 @@ function childForm(k, msg, done) {
       const r = await kidApi(k ? `/profiles/${k.id}` : "/profiles", body);
       if (!r.ok) { msg.textContent = r.status === 400 ? "Check the details and try again." : "Couldn't save. Try again."; return; }
       msg.textContent = ""; done(true);
-    } catch { msg.textContent = "Couldn't reach the server."; }
+    } catch { msg.textContent = "Couldn't connect. Check your internet connection and try again."; }
   });
   const cancel = mkEl("button", "chip", "Cancel", () => done(false));
   const btns = mkEl("div", "chips kbtns"); btns.append(save_, cancel);
