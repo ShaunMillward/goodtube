@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.12";
-const BUILD_NOTE = "Fewer feed errors";
+const VERSION = "3.1.13";
+const BUILD_NOTE = "Player fixes";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -361,7 +361,7 @@ let seen = load("seen", {});           // {videoId: time marked}  finished or ma
 let progress = load("progress", {});   // {videoId: {t, d, at}}  partly watched
 let videos = load("videos", []).filter(v => v && isVid(v.id));
 let speed = clampSpeed(load("speed", 1.25));
-let skipTimer = null, toastT = null, skipOn = load("skipOn", true);
+let skipTimer = null, posT = null, toastT = null, skipOn = load("skipOn", true);
 let showSeen = load("showSeen", false);   // watched videos stay out of the feed unless this is on (channel pages always show them)
 let mindful = load("mindful", false);     // mindful mode: ask how long to watch, show only videos that fit (synced)
 let mind = load("mindSession", null);     // this device's session: {budget: seconds or null for no limit, used, at, over}
@@ -611,7 +611,37 @@ const skipper = makeSkipper({ player: () => player, isOn: () => skipOn, toast: s
 $("skipBack").onclick = () => { skipper.undo(); clearTimeout(skipBackT); $("skipBack").hidden = true; };
 
 // Turn captions off by default (you can still switch them on from the player's CC button)
-function noCaps(p) { try { p.setOption("captions", "track", {}); } catch { /* captions API not ready yet */ } }
+function noCaps(p) {
+  if (!p || p !== player) return;   // a later video has replaced this player
+  try { p.setOption("captions", "track", {}); p.unloadModule("captions"); } catch { /* captions API not ready yet */ }
+}
+
+// Playing starts the progress saves, Ad Skip and the controls fading in landscape
+function startedPlaying(p) {
+  uiPlaying = true; showUi(); mindLast = performance.now();
+  if (p.getPlaybackRate() !== speed) p.setPlaybackRate(speed);
+  // YouTube can switch captions on as playback starts (a remembered choice or the device's accessibility
+  // setting) whatever cc_load_policy says, so turn them off again once it's playing
+  if (!ccDone) { ccDone = true; setTimeout(() => noCaps(p), 300); setTimeout(() => noCaps(p), 1500); }
+  clearInterval(timer); timer = setInterval(saveProgress, 5000);
+  clearInterval(skipTimer); skipTimer = setInterval(skipper.check, 500);
+}
+function stoppedPlaying() { uiPlaying = false; showUi(); clearInterval(timer); clearInterval(skipTimer); }
+// YouTube's "playing" and "paused" reports can go missing on iPhone, which left the controls up, captions on and
+// progress unsaved. So also watch the position once a second: moving means playing, still for 3 seconds means not.
+function watchPosition(p) {
+  let last = -1, still = 0;
+  clearInterval(posT);
+  posT = setInterval(() => {
+    if (p !== player) return clearInterval(posT);
+    let pos; try { pos = p.getCurrentTime(); } catch { return; }   // not ready yet
+    if (typeof pos !== "number") return;
+    if (!uiPlaying && last >= 0 && pos > last + 0.3 && pos <= last + 4) startedPlaying(p);
+    still = uiPlaying && last >= 0 && Math.abs(pos - last) < 0.05 ? still + 1 : 0;
+    if (still >= 3) { still = 0; stoppedPlaying(); saveProgress(); }
+    last = pos;
+  }, 1000);
+}
 
 function updateToggle() { $("toggle").textContent = seen[current.id] ? "Mark unwatched" : "Mark watched"; }
 
@@ -634,12 +664,11 @@ async function play(v) {
       width: "100%", height: "100%", videoId: v.id,
       playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: pipOn() ? 1 : 0, cc_load_policy: 0 },
       events: {
-        onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); fitPlayer(); },
+        onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); fitPlayer(); watchPosition(e.target); },
         onStateChange: e => {
-          uiPlaying = e.data === 1; showUi(); mindLast = performance.now();
-          if (e.data === 1) { if (e.target.getPlaybackRate() !== speed) e.target.setPlaybackRate(speed);
-            if (!ccDone) { ccDone = true; setTimeout(() => noCaps(e.target), 300); setTimeout(() => noCaps(e.target), 1500); } clearInterval(timer); timer = setInterval(saveProgress, 5000); clearInterval(skipTimer); skipTimer = setInterval(skipper.check, 500); }
-          else { clearInterval(timer); clearInterval(skipTimer); if (e.data === 2) saveProgress(); }
+          mindLast = performance.now();
+          if (e.data === 1) startedPlaying(e.target);
+          else { stoppedPlaying(); if (e.data === 2) saveProgress(); }
           if (e.data === 0) { setSeen(v.id, true); updateToggle(); }
         },
       },
@@ -678,7 +707,7 @@ function closePlayer(skipSave) {
   // Less than a minute left: the session is over rather than showing an empty list
   if (mindOn() && mind.budget !== null && mindLeft(mind) < 60) { mind.over = true; saveMind(); }
   pushSync({ now: true });
-  clearInterval(timer); clearInterval(skipTimer); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on"); clearTimeout(skipBackT); $("skipBack").hidden = true;
+  clearInterval(timer); clearInterval(skipTimer); clearInterval(posT); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on"); clearTimeout(skipBackT); $("skipBack").hidden = true;
   try { player && player.destroy(); } catch { /* player already gone */ }
   player = null;
   $("slot").textContent = "";

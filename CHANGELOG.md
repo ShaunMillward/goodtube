@@ -2,6 +2,12 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.13] - 2026-12-28
+
+### Fixed
+- Your player on iPhone: YouTube's "playing" and "paused" reports can go missing (the same problem fixed for children's devices in 3.1.7), and when they did, the buttons in landscape never faded, captions stayed on, and your place, Ad Skip and mindful-mode time weren't kept while you watched. The player now also watches the video's position once a second: moving means playing, still for 3 seconds means paused.
+- Captions are switched off more firmly when a video starts (the captions module is unloaded, as on children's devices). You can still turn them on with the player's CC button.
+
 ## [3.1.12] - 2026-12-27
 
 ### Fixed
