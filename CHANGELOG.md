@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.2.1] - 2026-12-31
+
+### Fixed
+- The second video opened in a session came up blank. Closing the player emptied the whole video box, which since 3.2.0 also held the new controls and the place the next video loads into. Closing now removes only the video.
+
 ## [3.2.0] - 2026-12-31
 
 ### Added

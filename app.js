@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.2.0";
-const BUILD_NOTE = "New player controls";
+const VERSION = "3.2.1";
+const BUILD_NOTE = "Second video fix";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -718,7 +718,7 @@ function closePlayer(skipSave) {
   clearInterval(timer); clearInterval(skipTimer); clearInterval(posT); clearInterval(pcT); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on"); clearTimeout(skipBackT); $("skipBack").hidden = true;
   try { player && player.destroy(); } catch { /* player already gone */ }
   player = null;
-  $("slot").textContent = "";
+  $("ytwrap").textContent = "";   // only the video: the controls over it stay for the next one
   $("player").classList.remove("on");
   document.documentElement.classList.remove("lock");
   render();
