@@ -254,3 +254,30 @@ export function descParts(desc) {
   // Join neighbouring text pieces
   return out.reduce((a, p) => { const l = a[a.length - 1]; if (l && l.type === "text" && p.type === "text") l.text += p.text; else a.push(p); return a; }, []);
 }
+
+/**
+ * Creator chapters from a description, following YouTube's rules: timestamps at the start of lines, the first at
+ * 0:00, at least three, each later than the one before and at least 10 seconds long. Returns [{s, title}] or [] when
+ * the description doesn't have valid chapters (then YouTube shows none either).
+ */
+export function chaptersFrom(desc, duration = 0) {
+  const out = [];
+  for (const line of String(desc || "").split(/\r?\n/)) {
+    const m = line.match(/^\s*[[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})[\])]?\s*(?:[-–—:|.)]\s*)?(.*)$/);
+    if (!m) continue;
+    const n = m[1].split(":").map(Number);
+    if (n.slice(1).some(x => x >= 60)) continue;
+    out.push({ s: n.reduce((a, x) => a * 60 + x, 0), title: m[2].trim().slice(0, 100) });
+  }
+  if (out.length < 3 || out[0].s !== 0) return [];
+  for (let i = 1; i < out.length; i++) if (out[i].s - out[i - 1].s < 10) return [];
+  if (duration && duration - out[out.length - 1].s < 10) return [];
+  return out;
+}
+
+/** The chapter playing at time t (seconds), or null. */
+export function chapterAt(chapters, t) {
+  let c = null;
+  for (const x of chapters) { if (x.s <= t) c = x; else break; }
+  return c;
+}

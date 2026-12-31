@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect, eachCase } from "./expect.js";
-import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv, feedMessage, descParts } from "../shared.js";
+import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv, feedMessage, descParts, chaptersFrom, chapterAt } from "../shared.js";
 
 describe("parseVid", () => {
   eachCase(it, [
@@ -220,5 +220,31 @@ describe("descParts", () => {
   it("copes with no description", () => {
     expect(descParts("")).toEqual([]);
     expect(descParts(undefined)).toEqual([]);
+  });
+});
+
+describe("chaptersFrom", () => {
+  const desc = "Intro text 1:00 not a chapter\n\nChapters:\n00:00 Can time travel actually work?\n00:41 - The four approaches\n(1:19) The self-consistency principle\n1:02:03 | Bill & Ted\nThanks!";
+  it("reads chapters at the start of lines, with their titles", () => {
+    expect(chaptersFrom(desc)).toEqual([
+      { s: 0, title: "Can time travel actually work?" }, { s: 41, title: "The four approaches" },
+      { s: 79, title: "The self-consistency principle" }, { s: 3723, title: "Bill & Ted" },
+    ]);
+  });
+  it("follows YouTube's rules: starts at 0:00, at least three, each at least 10 seconds", () => {
+    expect(chaptersFrom("0:05 A\n1:00 B\n2:00 C")).toEqual([]);           // doesn't start at 0:00
+    expect(chaptersFrom("0:00 A\n1:00 B")).toEqual([]);                    // only two
+    expect(chaptersFrom("0:00 A\n0:05 B\n2:00 C")).toEqual([]);           // a 5-second chapter
+    expect(chaptersFrom("0:00 A\n2:00 B\n1:00 C")).toEqual([]);           // out of order
+    expect(chaptersFrom("0:00 A\n1:00 B\n2:00 C", 125)).toEqual([]);      // last one only 5 seconds
+    expect(chaptersFrom("0:00 A\n1:00 B\n2:00 C", 600).length).toBe(3);
+    expect(chaptersFrom("")).toEqual([]);
+  });
+  it("finds the chapter playing at a time", () => {
+    const c = chaptersFrom(desc);
+    expect(chapterAt(c, 0).title).toBe("Can time travel actually work?");
+    expect(chapterAt(c, 78.9).title).toBe("The four approaches");
+    expect(chapterAt(c, 5000).title).toBe("Bill & Ted");
+    expect(chapterAt([], 10)).toBe(null);
   });
 });

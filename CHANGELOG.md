@@ -2,6 +2,19 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.2.0] - 2026-12-31
+
+### Added
+- **Your player has GoodTube's own controls**, replacing YouTube's, so there's one set of controls instead of two overlapping. Tap the video to show or hide them; they fade while it plays and stay while it's paused. Play/pause, back and forward 10 seconds, a progress bar you can drag (the time and chapter show as you drag, and the video jumps when you let go), the time, and a CC button for captions. Sideways, the progress bar sits just above the button bar and everything fades together. On a computer, Space plays or pauses and the arrow keys skip 10 seconds.
+- **Chapters**: when a video's description has creator chapters (timestamps starting at 0:00, at least three, each 10 seconds or longer, as YouTube requires), the progress bar is split into them and the current chapter's name shows next to the time. YouTube's automatic chapters aren't available to apps, so those videos show a plain bar.
+
+### Changed
+- With the PiP option on (Safari only), videos keep YouTube's own controls, because PiP needs YouTube's full-screen button.
+- The description is now fetched whenever a video opens (it was only fetched upright), so chapters work sideways too. Still 1 quota unit per video, kept for a day.
+
+### Fixed
+- Pausing could briefly flip back to "playing" for a few seconds, because movement from just before the pause was taken as the video still playing.
+
 ## [3.1.17] - 2026-12-31
 
 ### Fixed

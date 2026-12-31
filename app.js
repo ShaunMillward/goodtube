@@ -1,9 +1,9 @@
-import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft, feedMessage, descParts } from "./shared.js";
+import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft, feedMessage, descParts, chaptersFrom, chapterAt } from "./shared.js";
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.17";
-const BUILD_NOTE = "Rotation fixes";
+const VERSION = "3.2.0";
+const BUILD_NOTE = "New player controls";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -618,7 +618,7 @@ function noCaps(p) {
 
 // Playing starts the progress saves, Ad Skip and the controls fading in landscape
 function startedPlaying(p) {
-  uiPlaying = true; showUi(); mindLast = performance.now();
+  uiPlaying = true; showUi(); playIcon(); mindLast = performance.now();
   if (p.getPlaybackRate() !== speed) p.setPlaybackRate(speed);
   // YouTube can switch captions on as playback starts (a remembered choice or the device's accessibility
   // setting) whatever cc_load_policy says, so turn them off again once it's playing
@@ -626,20 +626,22 @@ function startedPlaying(p) {
   clearInterval(timer); timer = setInterval(saveProgress, 5000);
   clearInterval(skipTimer); skipTimer = setInterval(skipper.check, 500);
 }
-function stoppedPlaying() { uiPlaying = false; showUi(); clearInterval(timer); clearInterval(skipTimer); }
+function stoppedPlaying() { uiPlaying = false; posLast = -1; showUi(); playIcon(); clearInterval(timer); clearInterval(skipTimer); }
 // YouTube's "playing" and "paused" reports can go missing on iPhone, which left the controls up, captions on and
 // progress unsaved. So also watch the position once a second: moving means playing, still for 3 seconds means not.
+let posLast = -1;   // reset on a pause, so movement from just before it isn't mistaken for playing again
 function watchPosition(p) {
-  let last = -1, still = 0;
+  let still = 0;
+  posLast = -1;
   clearInterval(posT);
   posT = setInterval(() => {
     if (p !== player) return clearInterval(posT);
     let pos; try { pos = p.getCurrentTime(); } catch { return; }   // not ready yet
     if (typeof pos !== "number") return;
-    if (!uiPlaying && last >= 0 && pos > last + 0.3 && pos <= last + 4) startedPlaying(p);
-    still = uiPlaying && last >= 0 && Math.abs(pos - last) < 0.05 ? still + 1 : 0;
+    if (!uiPlaying && posLast >= 0 && pos > posLast + 0.3 && pos <= posLast + 4) startedPlaying(p);
+    still = uiPlaying && posLast >= 0 && Math.abs(pos - posLast) < 0.05 ? still + 1 : 0;
     if (still >= 3) { still = 0; stoppedPlaying(); saveProgress(); }
-    last = pos;
+    posLast = pos;
   }, 1000);
 }
 
@@ -656,14 +658,18 @@ async function play(v) {
   vch.onclick = () => { if (pc) { closePlayer(); openChannel(pc.id); } };
   skipper.load(v.id); prefetchHandoff(v.id); ccDone = false; uiPlaying = false; showUi();
   showDesc(false); showMore(false); $("below").scrollTop = 0;
-  const slot = $("slot"); slot.innerHTML = '<div id="yt"></div><div class="edge l"></div><div class="edge r"></div>'; fitPlayer();
+  // GoodTube's own controls, unless the PiP option is on: that needs YouTube's full-screen button
+  const native = pipOn(); $("player").classList.toggle("native", native);
+  resetControls(v.id);
+  $("ytwrap").innerHTML = '<div id="yt"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
     await loadYT();
     player = new window.YT.Player("yt", {
       host: "https://www.youtube-nocookie.com",
       width: "100%", height: "100%", videoId: v.id,
-      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: pipOn() ? 1 : 0, cc_load_policy: 0 },
+      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start, origin: location.origin, fs: native ? 1 : 0, cc_load_policy: 0,
+        controls: native ? 1 : 0, iv_load_policy: 3, disablekb: native ? 0 : 1 },
       events: {
         onReady: e => { e.target.setPlaybackRate(speed); noCaps(e.target); fitPlayer(); watchPosition(e.target); },
         onStateChange: e => {
@@ -680,7 +686,8 @@ async function play(v) {
     f.allow = "autoplay; picture-in-picture; fullscreen"; f.allowFullscreen = true;
     const q = new URLSearchParams({ playsinline: 1, rel: 0, autoplay: 1, fs: pipOn() ? 1 : 0, cc_load_policy: 0, start });
     f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?${q}`;
-    slot.textContent = ""; slot.append(f);
+    $("player").classList.add("native");   // no API, so our controls can't drive it
+    $("ytwrap").textContent = ""; $("ytwrap").append(f);
   }
 }
 
@@ -708,7 +715,7 @@ function closePlayer(skipSave) {
   // Less than a minute left: the session is over rather than showing an empty list
   if (mindOn() && mind.budget !== null && mindLeft(mind) < 60) { mind.over = true; saveMind(); }
   pushSync({ now: true });
-  clearInterval(timer); clearInterval(skipTimer); clearInterval(posT); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on"); clearTimeout(skipBackT); $("skipBack").hidden = true;
+  clearInterval(timer); clearInterval(skipTimer); clearInterval(posT); clearInterval(pcT); uiPlaying = false; clearTimeout(uiT); $("player").classList.remove("hide-ui"); skipper.reset(); $("toast").classList.remove("on"); clearTimeout(skipBackT); $("skipBack").hidden = true;
   try { player && player.destroy(); } catch { /* player already gone */ }
   player = null;
   $("slot").textContent = "";
@@ -728,7 +735,7 @@ function showUi() {
   // The controls stay up while the More menu is open
   if (uiPlaying) uiT = setTimeout(() => { if ($("moreMenu").hidden) pl.classList.add("hide-ui"); else showUi(); }, 3500);
 }
-$("player").addEventListener("click", e => { if (!e.target.closest("button,select,iframe")) showUi(); });
+$("player").addEventListener("click", e => { if (!e.target.closest("button,select,iframe,input,#pc")) showUi(); });
 $("player").addEventListener("touchstart", e => { if (e.target.closest("button,select")) showUi(); }, { passive: true });
 // Size the video box explicitly and tell YouTube's player, so it re-lays out after rotating
 // The video box is sized by CSS alone (16:9, fitted to the screen either way up). It used to be sized here when
@@ -793,7 +800,103 @@ $("ytBtn").onclick = () => {
   } else window.open(web, "_blank", "noopener");
 };
 // The description, with its links tappable (they open outside GoodTube) and timestamps jumping to that point
-const descCache = {};
+const descCache = {};   // id -> description, or the request still on its way
+async function fetchDesc(id) {
+  if (!(id in descCache)) {
+    descCache[id] = fetch(`${API}/desc?id=${encodeURIComponent(id)}`, hdr())
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(d => (descCache[id] = d.desc || ""))
+      .catch(e => { delete descCache[id]; throw e; });
+  }
+  return descCache[id];
+}
+// ---- GoodTube's own player controls (YouTube's are switched off) ----
+const PLAY_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const PAUSE_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
+let pcT = null, dragging = false, chapters = [], segDur = 0, ccOn = false;
+function playIcon() {
+  const b = $("pcPlay"); b.innerHTML = uiPlaying ? PAUSE_SVG : PLAY_SVG;   // fixed SVG strings, nothing from outside
+  b.setAttribute("aria-label", uiPlaying ? "Pause" : "Play");
+}
+function hideUi() { clearTimeout(uiT); if ($("moreMenu").hidden) $("player").classList.add("hide-ui"); }
+const dur = () => { try { return player && player.getDuration ? player.getDuration() || 0 : 0; } catch { return 0; } };
+const now = () => { try { return player && player.getCurrentTime ? player.getCurrentTime() || 0 : 0; } catch { return 0; } };
+function resetControls(id) {
+  clearInterval(pcT); dragging = false; chapters = []; segDur = -1; ccOn = false;
+  $("pcCC").setAttribute("aria-pressed", "false"); $("pc").classList.remove("drag");
+  playIcon(); drawControls(0, 0);
+  pcT = setInterval(() => { if (!dragging) drawControls(now(), dur()); }, 250);
+  // Creator chapters come from the description
+  fetchDesc(id).then(d => { if (current && current.id === id) { chapters = chaptersFrom(d); segDur = -1; } }).catch(() => {});
+}
+// The bar: one segment, or one per chapter, each filling as the video passes through it
+function drawSegments(d) {
+  const segs = $("pcSegs"), list = d && chapters.length && chapters[chapters.length - 1].s < d - 1 ? chapters : [];
+  segs.textContent = "";
+  const bounds = list.length ? list.map((c, i) => [c.s, i + 1 < list.length ? list[i + 1].s : d]) : [[0, d || 1]];
+  for (const [a, b] of bounds) { const i = document.createElement("i"); i.style.flexGrow = String(Math.max(b - a, 0.001)); i.append(document.createElement("b")); segs.append(i); }
+  segs._bounds = bounds; segDur = d;
+}
+function drawControls(t, d) {
+  if (segDur !== d) drawSegments(d);
+  const segs = $("pcSegs");
+  segs._bounds.forEach(([a, b], i) => { segs.children[i].firstChild.style.width = `${Math.min(100, Math.max(0, (t - a) / (b - a) * 100))}%`; });
+  $("pcTime").textContent = `${clock(t)} / ${clock(d)}`;
+  const c = d ? chapterAt(chapters, t) : null;
+  $("pcChap").textContent = c ? c.title : "";
+  const s = $("pcSeek");
+  if (!dragging) s.value = String(d ? Math.round(t / d * 1000) : 0);
+  s.setAttribute("aria-valuetext", `${clock(t)} of ${clock(d)}${c ? ", " + c.title : ""}`);
+}
+$("pc").addEventListener("click", e => {
+  if (e.target.closest("button,input")) return;
+  // A tap on the video shows the controls, or hides them while it plays
+  if ($("player").classList.contains("hide-ui") || !uiPlaying) showUi(); else hideUi();
+});
+// Changes the button straight away rather than waiting for YouTube to report it (its reports can go missing);
+// the position watch corrects it within a few seconds if the video didn't actually start
+$("pcPlay").onclick = () => {
+  if (!player || !player.playVideo) return;
+  if (uiPlaying) { player.pauseVideo(); stoppedPlaying(); saveProgress(); } else { player.playVideo(); startedPlaying(player); }
+};
+const nudge = by => { if (!player || !player.seekTo) return; const d = dur(), t = Math.max(0, Math.min(d ? d - 1 : Infinity, now() + by)); player.seekTo(t, true); drawControls(t, d); showUi(); };
+$("pcBack").onclick = () => nudge(-10);
+$("pcFwd").onclick = () => nudge(10);
+const seekBar = $("pcSeek");
+seekBar.addEventListener("input", () => {
+  dragging = true; $("pc").classList.add("drag"); showUi();
+  const d = dur(); drawControls(seekBar.value / 1000 * d, d);
+});
+seekBar.addEventListener("change", () => {
+  const d = dur(), t = seekBar.value / 1000 * d;
+  if (player && player.seekTo && d) player.seekTo(t, true);
+  dragging = false; $("pc").classList.remove("drag"); showUi();
+});
+// Captions: off when a video starts (see noCaps); CC turns on the first English track, or the first there is
+$("pcCC").onclick = () => {
+  const p = player; if (!p || !p.setOption) return;
+  ccOn = !ccOn; $("pcCC").setAttribute("aria-pressed", String(ccOn)); showUi();
+  if (!ccOn) return noCaps(p);
+  try { p.loadModule("captions"); } catch { /* not ready */ }
+  const pick = tries => {
+    if (p !== player || !ccOn) return;
+    let list = []; try { list = p.getOption("captions", "tracklist") || []; } catch { /* not ready */ }
+    const tr = list.find(x => /^en/.test(x.languageCode)) || list[0];
+    if (tr) { try { p.setOption("captions", "track", { languageCode: tr.languageCode }); } catch { /* ignore */ } }
+    else if (tries) setTimeout(() => pick(tries - 1), 700);
+    else { ccOn = false; $("pcCC").setAttribute("aria-pressed", "false"); toast("This video doesn't have captions."); }
+  };
+  setTimeout(() => pick(3), 400);
+};
+// Keyboard (computers): space plays or pauses, the arrows skip 10 seconds
+document.addEventListener("keydown", e => {
+  if (!$("player").classList.contains("on") || $("player").classList.contains("native")) return;
+  if (e.target.closest("input,select,textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === " " || e.key === "k") { e.preventDefault(); $("pcPlay").click(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); nudge(-10); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); nudge(10); }
+});
+
 // Upright, the description is always shown under the buttons; sideways, the Description button opens it as a panel
 const upright = matchMedia("(orientation: portrait)");
 let descOpen = false;   // the sideways panel
@@ -822,13 +925,10 @@ async function loadDesc(id) {
       } else box.append(document.createTextNode(p.text));
     }
   };
-  if (id in descCache) return fill(descCache[id]);
+  if (typeof descCache[id] === "string") return fill(descCache[id]);
   box.textContent = ""; box.append(mkEl("span", "dnote", "Loading…"));
   try {
-    const r = await fetch(`${API}/desc?id=${encodeURIComponent(id)}`, hdr());
-    if (!r.ok) throw new Error(String(r.status));
-    descCache[id] = (await r.json()).desc || "";
-    fill(descCache[id]);
+    fill(await fetchDesc(id));
   } catch (e) {
     console.warn("Description failed", e.message);
     if (current && current.id === id) { box.textContent = ""; box.append(mkEl("span", "dnote", "Couldn't load the description. Try again in a moment.")); }

@@ -146,9 +146,6 @@ html.lock #tabs{display:none}
 .note{color:var(--mute);font-size:14px;margin:0 0 8px}
 .seenNote{text-align:center;padding:18px 12px 6px}
 .pill2{display:block;margin:8px 0;color:var(--acc);border:1px solid var(--line);border-radius:8px;padding:10px 16px;font-weight:600}
-.edge{display:none;position:absolute;top:0;bottom:0;width:14%;z-index:3}
-.edge.l{left:0}
-.edge.r{right:0}
 .vch{display:flex;align-items:center;gap:10px;color:#98a2b3;font-size:14px;margin:6px 0 16px;padding:0;text-align:left}
 .v .m{margin:2px 2px 0;color:var(--mute);font-size:14px}
 .v.seen{opacity:.45}
@@ -162,6 +159,32 @@ html.lock #tabs{display:none}
 #toast.on{opacity:1;pointer-events:auto}
 #slot{position:relative;width:100%;aspect-ratio:16/9;background:#000}
 #slot iframe{width:100%;height:100%;border:0;display:block}
+#ytwrap{position:absolute;inset:0}
+/* Our controls: one layer over the video that fades while it plays; tap the video to bring it back or hide it */
+#pc{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:flex-end;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#pc::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(0,0,0,.25),transparent 30%,transparent 50%,rgba(0,0,0,.75));transition:opacity .3s}
+#player.native #pc{display:none}
+.pcMid{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:center;align-items:center;gap:clamp(28px,11vw,80px);transition:opacity .3s}
+#player .pcb{width:52px;height:52px;padding:0;border-radius:50%;background:rgba(0,0,0,.45);border:0;display:grid;place-items:center;cursor:pointer}
+#player .pcb.big{width:68px;height:68px}
+.pcBot{position:relative;padding:0 14px 4px;transition:opacity .3s}
+.pcRow{display:flex;align-items:center;gap:8px;min-height:34px;font-size:13px;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#pcChap{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e5e7eb}
+#pcChap:not(:empty)::before{content:"• "}
+#player .pcc{flex:none;min-width:44px;height:30px;padding:0 8px;border-radius:7px;border:1.5px solid rgba(255,255,255,.85);background:rgba(0,0,0,.35);font:700 12px/1 system-ui,sans-serif;cursor:pointer}
+#player .pcc[aria-pressed="true"]{background:#fff;color:#111}
+.pcBar{position:relative;height:30px}
+#pcSegs{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;display:flex;gap:3px;pointer-events:none;transition:height .15s,margin .15s}
+#pcSegs i{flex:1 1 0;position:relative;display:block;background:rgba(255,255,255,.32);border-radius:2px;overflow:hidden}
+#pcSegs b{position:absolute;left:0;top:0;bottom:0;width:0;background:#ef4444}
+#pc.drag #pcSegs{height:7px;margin-top:-3.5px}
+#pcSeek{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;outline:0;background:none;-webkit-appearance:none;appearance:none;cursor:pointer}
+#pcSeek::-webkit-slider-runnable-track{height:30px;background:none}
+#pcSeek::-moz-range-track{height:30px;background:none}
+#pcSeek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:7px;border-radius:50%;background:#ef4444;border:0;box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+#pcSeek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#ef4444;border:0}
+#pcSeek:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
+#player.hide-ui #pc::before,#player.hide-ui .pcMid,#player.hide-ui .pcBot{opacity:0;pointer-events:none}
 #lock{position:fixed;inset:0;background:var(--bg);z-index:30;display:none;align-items:center;justify-content:center;padding:24px}
 #lock.on{display:flex}
 #lock .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
@@ -252,8 +275,9 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #player{padding:0;flex-direction:row;justify-content:center;align-items:center;cursor:pointer}
 #slot{flex:none;width:min(100%,100vh * 16 / 9);width:min(100%,100dvh * 16 / 9);height:auto;aspect-ratio:16/9}
 /* Sideways: one slim bar along the bottom, over a shadow so it reads on any video, fading while it plays */
-#player::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;z-index:1;pointer-events:none;background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .35s}
-#player .top,.info{position:absolute;z-index:2;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;transition:opacity .35s}
+#pc .pcBot{margin-bottom:calc(env(safe-area-inset-bottom,0px) + 58px)}
+#pc::before{background:linear-gradient(rgba(0,0,0,.25),transparent 30%,transparent 45%,rgba(0,0,0,.8))}
+#player .top,.info{position:absolute;z-index:4;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;transition:opacity .35s}
 #player .top{left:calc(env(safe-area-inset-left,0px) + 12px);gap:8px}
 .info{left:auto;width:max-content;right:calc(env(safe-area-inset-right,0px) + 12px)}
 #vtitle,.vch{display:none}
@@ -261,10 +285,9 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #player .top .pill,#player .info .pill{min-height:40px;padding:0 14px;font-size:14px;background:rgba(28,31,36,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 #moreMenu{top:auto;bottom:calc(100% + 8px)}
 #skipBack{left:auto;right:calc(env(safe-area-inset-right,0px) + 12px);margin:0;bottom:calc(env(safe-area-inset-bottom,0px) + 64px)}
-#player.hide-ui .top,#player.hide-ui .info,#player.hide-ui::after{opacity:0;pointer-events:none}
+#player.hide-ui .top,#player.hide-ui .info{opacity:0;pointer-events:none}
 #desc{position:absolute;z-index:3;margin:0;left:calc(env(safe-area-inset-left,0px) + 12px);top:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);width:min(440px,50vw);background:rgba(16,18,22,.95)}
 #player.hide-ui #desc{bottom:12px}
-#player.hide-ui .edge{display:block}
 }
 /* Narrow phones sideways (iPhone SE): a little tighter so the bar fits on one line */
 @media(orientation:landscape) and (max-width:700px){
@@ -380,7 +403,21 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 
 <div id="player">
   <div class="top"><button id="close" class="pill">Close</button><button id="toggle" class="pill">Mark watched</button></div>
-  <div id="slot"></div>
+  <div id="slot">
+    <div id="ytwrap"></div>
+    <!-- GoodTube's own controls over the video (YouTube's are switched off), and a shield that takes the taps -->
+    <div id="pc">
+      <div class="pcMid">
+        <button id="pcBack" class="pcb" aria-label="Back 10 seconds"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" font-size="6.4" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">10</text></svg></button>
+        <button id="pcPlay" class="pcb big" aria-label="Play"></button>
+        <button id="pcFwd" class="pcb" aria-label="Forward 10 seconds"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z"/><text x="12" y="16.2" font-size="6.4" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">10</text></svg></button>
+      </div>
+      <div class="pcBot">
+        <div class="pcRow"><span id="pcTime">0:00 / 0:00</span><span id="pcChap"></span><button id="pcCC" class="pcc" aria-pressed="false" aria-label="Captions">CC</button></div>
+        <div class="pcBar"><div id="pcSegs"></div><input id="pcSeek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position in video" aria-valuetext="0:00"></div>
+      </div>
+    </div>
+  </div>
   <div id="below">
   <div class="info">
     <div id="vtitle"></div><button id="vch" class="vch"></button>
@@ -460,7 +497,8 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Open in YouTube</b> (in More): saves your place and opens the video at that point in the YouTube app, for example to cast it to a Chromecast. Ad Skip and watch tracking don't follow it there.</li>
     <li><b>Open in Safari</b> (in More; iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
     <li><b>Accounts and sync</b>: sign in with a username and password (Settings, then the account card at the top) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>
-    <li><b>PiP</b> (Picture in Picture, in More): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
+    <li><b>Player controls</b>: tap the video to show or hide them. Play/pause, back and forward 10 seconds, a progress bar you can drag (split into the video's chapters, when its creator has added them, with the current chapter's name by the time), and CC for captions.</li>
+    <li><b>PiP</b> (Picture in Picture, in More; while it's on, videos use YouTube's own controls instead of GoodTube's): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
 
