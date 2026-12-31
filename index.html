@@ -218,38 +218,49 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .info{padding:16px 16px 0;color:#fff}
 #vtitle{font-weight:600;font-size:17px;line-height:1.3}
 .ctrls{display:flex;gap:10px;flex-wrap:wrap}
-#desc{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:14px 16px 12px;padding:4px 16px 16px;background:#101216;border:1px solid #2b3038;border-radius:14px;color:#e5e7eb}
+/* "More": the buttons you need now and then, in a small menu */
+.pmore{position:relative}
+#player .ctrls .pill[aria-expanded="true"]{background:#f3f4f6;color:#111;border-color:#f3f4f6}
+#moreMenu{position:absolute;z-index:8;right:0;top:calc(100% + 8px);min-width:210px;padding:6px;background:#1c1f24;border:1px solid #343a42;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#moreMenu[hidden]{display:none}
+#moreMenu button{display:block;width:100%;min-height:44px;padding:0 14px;text-align:left;color:#fff;background:none;border:0;border-radius:10px;font:inherit;font-size:15px}
+#moreMenu button:active,#moreMenu button:focus-visible{background:#2a2f37}
+/* The description: a sheet with its own scrolling area, so nothing slides behind its heading */
+#desc{display:flex;flex-direction:column;flex:1;min-height:0;margin:12px 16px calc(env(safe-area-inset-bottom,0px) + 12px);background:#101216;border:1px solid #2b3038;border-radius:16px;color:#e5e7eb;overflow:hidden}
 #desc[hidden]{display:none}
-#desc .dhead{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:10px 0;background:#101216}
+#desc .dhead{flex:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-bottom:1px solid #2b3038}
 #desc h2{margin:0;font-size:16px}
-#desc .dhead .pill{min-height:36px;padding:0 14px}
-#descText{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+#desc .dhead .pill{min-height:40px;padding:0 16px}
+#descText{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 16px 20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+#descText:focus-visible{outline:2px solid #8ab4f8;outline-offset:-2px}
 #descText a{color:#8ab4f8}
 #descText .ts{color:#8ab4f8;background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
 #descText .dnote{color:#9ca3af}
+/* Upright: while the description is open it takes over the space below the video */
+@media(orientation:portrait){#player.desc-open .info{display:none}}
 @media(orientation:landscape){
 #player{padding:0;flex-direction:row;justify-content:center;align-items:center;cursor:pointer}
 #slot{flex:none;width:auto;height:100%;max-width:100%;aspect-ratio:16/9}
-#player .top,.info{position:absolute;z-index:2;right:calc(env(safe-area-inset-right,0px) + 12px);padding:0;transition:opacity .35s}
-#player .top{top:12px;flex-direction:column;align-items:stretch;gap:10px}
-.info{top:122px}
+/* Sideways: one slim bar along the bottom, over a shadow so it reads on any video, fading while it plays */
+#player::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;z-index:1;pointer-events:none;background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .35s}
+#player .top,.info{position:absolute;z-index:2;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;transition:opacity .35s}
+#player .top{left:calc(env(safe-area-inset-left,0px) + 12px);gap:8px}
+.info{left:auto;width:max-content;right:calc(env(safe-area-inset-right,0px) + 12px)}
 #vtitle,.vch{display:none}
-.ctrls{flex-direction:column}
-#player .pill{background:rgba(28,31,36,.88)}
-#skipBack{left:auto;right:calc(env(safe-area-inset-right,0px) + 12px);margin:0;bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}
-#player.hide-ui .top,#player.hide-ui .info{opacity:0;pointer-events:none}
-#desc{position:absolute;z-index:3;margin:0;left:calc(env(safe-area-inset-left,0px) + 12px);top:12px;bottom:12px;width:min(420px,44vw);background:rgba(16,18,22,.94)}
-#desc .dhead{background:rgba(16,18,22,.98)}
+.ctrls{flex-wrap:nowrap;gap:8px}
+#player .top .pill,#player .info .pill{min-height:40px;padding:0 14px;font-size:14px;background:rgba(28,31,36,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#moreMenu{top:auto;bottom:calc(100% + 8px)}
+#skipBack{left:auto;right:calc(env(safe-area-inset-right,0px) + 12px);margin:0;bottom:calc(env(safe-area-inset-bottom,0px) + 64px)}
+#player.hide-ui .top,#player.hide-ui .info,#player.hide-ui::after{opacity:0;pointer-events:none}
+#desc{position:absolute;z-index:3;margin:0;left:calc(env(safe-area-inset-left,0px) + 12px);top:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);width:min(440px,50vw);background:rgba(16,18,22,.95)}
+#player.hide-ui #desc{bottom:12px}
 #player.hide-ui .edge{display:block}
 }
-/* Phones held sideways are too short for one column of seven buttons, so they sit two to a row */
-@media(orientation:landscape) and (max-height:440px){
-#player .top,.info{width:min(340px,46vw)}
-#player .top{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.info{top:60px}
-.ctrls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#player .top .pill,.info .pill{min-height:40px;padding:0 10px;font-size:14px}
-#desc{width:min(420px,calc(100vw - min(340px,46vw) - 36px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))}
+/* Narrow phones sideways (iPhone SE): a little tighter so the bar fits on one line */
+@media(orientation:landscape) and (max-width:700px){
+#player .top .pill,#player .info .pill{padding:0 11px;font-size:13px}
+#player .top,.ctrls{gap:6px}
+}
 }
 .logo{display:inline-flex;align-items:center;letter-spacing:-.3px}
 .logo b{font-weight:700}
@@ -364,16 +375,21 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <div id="vtitle"></div><button id="vch" class="vch"></button>
     <div class="ctrls">
       <select id="speed" class="pill" aria-label="Playback speed"><option value="1">Speed 1×</option><option value="1.25">Speed 1.25×</option><option value="1.5">Speed 1.5×</option><option value="1.75">Speed 1.75×</option><option value="2">Speed 2×</option></select>
-      <button id="skipBtn" class="pill">Ad Skip: On</button>
-      <button id="pipBtn" class="pill">PiP: Off</button>
-      <button id="safariBtn" class="pill">Open in Safari</button>
-      <button id="ytBtn" class="pill">Open in YouTube</button>
       <button id="descBtn" class="pill" aria-expanded="false" aria-controls="desc">Description</button>
+      <div class="pmore">
+        <button id="moreBtn" class="pill" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">More</button>
+        <div id="moreMenu" role="menu" hidden>
+          <button id="skipBtn" role="menuitem">Ad Skip: On</button>
+          <button id="safariBtn" role="menuitem">Open in Safari</button>
+          <button id="ytBtn" role="menuitem">Open in YouTube</button>
+          <button id="pipBtn" role="menuitem">PiP: Off</button>
+        </div>
+      </div>
     </div>
   </div>
-  <section id="desc" hidden aria-label="Video description">
-    <div class="dhead"><h2>Description</h2><button id="descHide" class="pill">Hide</button></div>
-    <div id="descText"></div>
+  <section id="desc" hidden aria-labelledby="descTitle">
+    <div class="dhead"><h2 id="descTitle">Description</h2><button id="descHide" class="pill">Hide</button></div>
+    <div id="descText" tabindex="0"></div>
   </section>
   <button id="skipBack" class="pill" hidden></button>
   <div id="mindUp" hidden><div class="mbox"><h2>That's your time</h2><p id="mindUpText"></p>
@@ -425,12 +441,14 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
   <h2>In the player</h2>
   <ul>
     <li><b>Speed</b> (under the video): changes playback speed. It's remembered and applies to every video. The default is 1.25x.</li>
-    <li><b>Ad Skip: On/Off</b> <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">(Using SponsorBlock)</a>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
+    <li><b>Ad Skip: On/Off</b> (in the player's More menu) <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">(Using SponsorBlock)</a>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
-    <li><b>Open in Safari</b> (iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
+    <li><b>Description</b>: shows the video's description from YouTube. Links open outside GoodTube; timestamps jump the video to that point.</li>
+    <li><b>Open in YouTube</b> (in More): saves your place and opens the video at that point in the YouTube app, for example to cast it to a Chromecast. Ad Skip and watch tracking don't follow it there.</li>
+    <li><b>Open in Safari</b> (in More; iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
     <li><b>Accounts and sync</b>: sign in with a username and password (Settings, then the account card at the top) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>
-    <li><b>PiP</b> (Picture in Picture): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
+    <li><b>PiP</b> (Picture in Picture, in More): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>
 

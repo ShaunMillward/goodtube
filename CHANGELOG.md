@@ -2,6 +2,13 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.15] - 2026-12-31
+
+### Changed
+- Player controls redesigned. The main buttons are Close, Mark watched, Speed, Description and More; **More** opens a small menu with Ad Skip, Open in Safari, Open in YouTube and PiP (whichever apply). The menu closes on a choice, a tap elsewhere or Escape, and the controls don't fade while it's open.
+- Sideways, the buttons sit in one slim bar along the bottom over a soft shadow (Close and Mark watched on the left, the rest on the right), and fade together while the video plays. They fit on one line even on an iPhone SE.
+- The description is now a proper sheet: upright, it takes over all the space below the video; sideways, it's a panel above the bar. Its heading stays put and only the text scrolls, so nothing slides behind the heading or the buttons.
+
 ## [3.1.14] - 2026-12-31
 
 ### Added

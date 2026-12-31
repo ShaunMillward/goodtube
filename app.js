@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.14";
-const BUILD_NOTE = "Descriptions and Open in YouTube";
+const VERSION = "3.1.15";
+const BUILD_NOTE = "Tidier player controls";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -655,7 +655,7 @@ async function play(v) {
   $("vtitle").textContent = v.title; vch.textContent = ""; vch.append(avatar(pc, 36), mkEl("span", "", v.author ? `${v.author}${v.published ? " • " + ago(v.published) : ""}` : "Shared link"));
   vch.onclick = () => { if (pc) { closePlayer(); openChannel(pc.id); } };
   skipper.load(v.id); prefetchHandoff(v.id); ccDone = false; uiPlaying = false; showUi();
-  showDesc(false);
+  showDesc(false); showMore(false);
   const slot = $("slot"); slot.innerHTML = '<div id="yt"></div><div class="edge l"></div><div class="edge r"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
@@ -725,7 +725,8 @@ $("skipBtn").onclick = () => { skipOn = !skipOn; save("skipOn", skipOn); noteLoc
 // Tap the black space beside the video to bring them back.
 function showUi() {
   const pl = $("player"); pl.classList.remove("hide-ui"); clearTimeout(uiT);
-  if (uiPlaying) uiT = setTimeout(() => pl.classList.add("hide-ui"), 3500);
+  // The controls stay up while the More menu is open
+  if (uiPlaying) uiT = setTimeout(() => { if ($("moreMenu").hidden) pl.classList.add("hide-ui"); else showUi(); }, 3500);
 }
 $("player").addEventListener("click", e => { if (!e.target.closest("button,select,iframe")) showUi(); });
 $("player").addEventListener("touchstart", e => { if (e.target.closest("button,select")) showUi(); }, { passive: true });
@@ -795,8 +796,8 @@ $("ytBtn").onclick = () => {
 const descCache = {};
 function showDesc(open) {
   $("desc").hidden = !open; $("descBtn").setAttribute("aria-expanded", String(open));
-  $("descBtn").textContent = open ? "Hide description" : "Description";
-  if (open && current) loadDesc(current.id);
+  $("player").classList.toggle("desc-open", open);
+  if (open) { showMore(false); if (current) loadDesc(current.id); $("descHide").focus({ preventScroll: true }); }
 }
 async function loadDesc(id) {
   const box = $("descText");
@@ -825,7 +826,19 @@ async function loadDesc(id) {
   }
 }
 $("descBtn").onclick = () => showDesc($("desc").hidden);
-$("descHide").onclick = () => showDesc(false);
+$("descHide").onclick = () => { showDesc(false); $("descBtn").focus({ preventScroll: true }); };
+// More: Ad Skip, Open in Safari, Open in YouTube and PiP, in a small menu that closes on a choice or a tap elsewhere
+function showMore(open) {
+  $("moreMenu").hidden = !open; $("moreBtn").setAttribute("aria-expanded", String(open));
+  if (open) { showUi(); const first = [...$("moreMenu").children].find(b => b.style.display !== "none"); if (first) first.focus({ preventScroll: true }); }
+}
+$("moreBtn").onclick = e => { e.stopPropagation(); showMore($("moreMenu").hidden); };
+$("moreMenu").addEventListener("click", () => setTimeout(() => showMore(false), 0));
+document.addEventListener("click", e => { if (!$("moreMenu").hidden && !e.target.closest(".pmore")) showMore(false); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !$("player").classList.contains("on")) return;
+  if (!$("moreMenu").hidden) { showMore(false); $("moreBtn").focus(); } else if (!$("desc").hidden) $("descHide").click();
+});
 $("close").onclick = () => closePlayer();
 $("toggle").onclick = () => {
   setSeen(current.id, !seen[current.id]);

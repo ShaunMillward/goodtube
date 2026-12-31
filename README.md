@@ -22,7 +22,8 @@ It is deliberately small: static files plus a Cloudflare Worker, **all served by
 - **Phone-friendly.** Landscape full-screen mode with fading controls, Android back-button handling, light and dark themes, install prompts.
 - **Picture in Picture on iPhone.** iOS only allows PiP in Safari, not in Home Screen apps. GoodTube includes an "Open in Safari" hand-off page for that.
 - **Video descriptions.** The player's Description button shows the video's description, with links you can tap (they open outside GoodTube) and timestamps that jump to that point. Needs `YT_API_KEY`; each description costs 1 quota unit and is kept for a day. Your player only, not children's devices.
-- **Open in YouTube.** Sends the video, at the point you're at, to the YouTube app, for example to cast it to a Chromecast. GoodTube's Ad Skip and watch tracking don't follow it there. Your player only.
+- **Player buttons.** Close, Mark watched, Speed, Description and More. More holds the ones you need now and then: Ad Skip on/off, Open in Safari (iPhone Home Screen app only), Open in YouTube and PiP (Safari only). Sideways, they sit in one slim bar along the bottom that fades while the video plays.
+- **Open in YouTube** (in More). Sends the video, at the point you're at, to the YouTube app, for example to cast it to a Chromecast. GoodTube's Ad Skip and watch tracking don't follow it there. Your player only.
 
 ### What it does not do
 
@@ -269,7 +270,7 @@ GitHub Actions runs both, plus `npm audit`, on every push to `main` or `beta` an
 | Feed says "Couldn't check … for new videos just now" | YouTube refused the Worker's requests and there was no `YT_API_KEY` backup (or it failed), so you're seeing the last saved videos. GoodTube tries again after 5 minutes. Add `YT_API_KEY` so refused channels are read through the API instead; the browser console lists the details |
 | A handle won't resolve | Paste the channel's `UC...` ID instead |
 | Update not showing | Check the version at the bottom of Settings: every update raises at least the last number (3.1.6, then 3.1.7). If it's still the old one, tap it to clear caches and reload |
-| No "Open in Safari" button | It only shows in the iPhone/iPad Home Screen app |
+| No "Open in Safari" in the player's More menu | It only shows in the iPhone/iPad Home Screen app |
 | "Open in Safari" opens a blank page | `watch.html` isn't on the branch Cloudflare publishes. You should now see a "Page not found" message instead of a white page |
 | Safari progress doesn't show in the app | Only works when signed in to an account (not with a passcode). Progress is picked up when you switch back to the app; it's only sent after 15 seconds of watching |
 | "too many requests" / "Too many tries" | The rate limit was hit, usually from repeated wrong passcodes or passwords. Wait a minute |
