@@ -159,7 +159,12 @@ html.lock #tabs{display:none}
 #toast.on{opacity:1;pointer-events:auto}
 #slot{position:relative;width:100%;aspect-ratio:16/9;background:#000}
 #slot iframe{width:100%;height:100%;border:0;display:block}
-#ytwrap{position:absolute;inset:0}
+#ytwrap{position:absolute;inset:0;overflow:hidden}
+/* YouTube puts its own title bar along the top of its frame and "More videos" and its logo along the bottom when a
+   video is paused, and no setting turns them off. So the frame is made twice the height of the box and centred:
+   YouTube fits the video to the width, so the picture is exactly the same, and those bars land in the parts of the
+   frame above and below the box, out of sight. With YouTube's own controls (PiP option), the frame fits normally. */
+#player:not(.native) #ytwrap iframe{position:absolute;left:0;top:-50%;width:100%;height:200%}
 /* Our controls: one layer over the video that fades while it plays; tap the video to bring it back or hide it */
 #pc{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:flex-end;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #pc::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(0,0,0,.25),transparent 30%,transparent 50%,rgba(0,0,0,.75));transition:opacity .3s}

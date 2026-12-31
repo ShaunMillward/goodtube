@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.2.2] - 2026-12-31
+
+### Changed
+- YouTube's own title bar, "More videos" strip and logo, which it shows over a paused video whatever the settings, are kept out of sight in your player: YouTube's frame is now twice the height of the video box and centred, so the picture is exactly the same but those bars fall above and below the box. With the PiP option on (YouTube's own controls), the frame fits normally.
+
 ## [3.2.1] - 2026-12-31
 
 ### Fixed
