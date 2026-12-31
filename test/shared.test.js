@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect, eachCase } from "./expect.js";
-import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv, feedMessage } from "../shared.js";
+import { timeOfDay, playNeeds, mindStale, mindLeft, parseVid, clampSpeed, classify, findSkip, mergeRemote, prune, itemFor, projectKv, diffKv, applyKv, feedMessage, descParts } from "../shared.js";
 
 describe("parseVid", () => {
   eachCase(it, [
@@ -202,5 +202,23 @@ describe("feedMessage", () => {
   });
   it("says you're offline when nothing could connect", () => {
     expect(feedMessage([fail("A", "no connection"), fail("B", "no connection")], [], 2).text).toBe("You're offline. Showing your saved videos.");
+  });
+});
+
+describe("descParts", () => {
+  const kinds = d => descParts(d).map(p => p.type === "text" ? p.text : `[${p.type}:${p.url || p.s}]`).join("");
+  it("finds links and leaves sentence punctuation outside them", () => {
+    expect(kinds("Paper: https://example.com/a?b=1. More (see https://en.wikipedia.org/wiki/Foo_(bar)) end"))
+      .toBe("Paper: [link:https://example.com/a?b=1]. More (see [link:https://en.wikipedia.org/wiki/Foo_(bar)]) end");
+  });
+  it("turns timestamps into seconds", () => {
+    expect(kinds("0:00 Intro\n12:34 Part two\n1:02:03 End")).toBe("[time:0] Intro\n[time:754] Part two\n[time:3723] End");
+  });
+  it("leaves things that only look like times or links as text", () => {
+    expect(kinds("at 12:75 or 3:4 or javascript:alert(1) or ftp://x")).toBe("at 12:75 or 3:4 or javascript:alert(1) or ftp://x");
+  });
+  it("copes with no description", () => {
+    expect(descParts("")).toEqual([]);
+    expect(descParts(undefined)).toEqual([]);
   });
 });

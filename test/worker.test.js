@@ -500,3 +500,37 @@ describe("video lengths for mindful mode", () => {
     expect(d.kv.map(x => [x.k, x.v])).toEqual([["set:showSeen", true]]);
   });
 });
+
+describe("video descriptions", () => {
+  const VID = "dddddddddd1";
+  let calls;
+  beforeEach(() => {
+    env.YT_API_KEY = "test-key"; calls = 0;
+    stubGlobal("fetch", async (url, init) => {
+      calls++;
+      expect(url.startsWith("https://www.googleapis.com/youtube/v3/videos?")).toBe(true);
+      expect(url.includes("test-key")).toBe(false);
+      expect(init.headers["X-Goog-Api-Key"]).toBe("test-key");
+      return Response.json({ items: [{ snippet: { description: "Sources: https://example.com/paper\n0:00 Intro" } }] });
+    });
+  });
+  it("returns a video's description and keeps it for a day", async () => {
+    const r = await call(`/api/desc?id=${VID}`, { pass: PASSCODE });
+    expect(r.status).toBe(200);
+    expect((await r.json()).desc).toBe("Sources: https://example.com/paper\n0:00 Intro");
+    await call(`/api/desc?id=${VID}`, { pass: PASSCODE });
+    expect(calls).toBe(1);
+  });
+  it("needs a passcode or account, and a valid id", async () => {
+    expect((await call(`/api/desc?id=${VID}`)).status).toBe(401);
+    expect((await call(`/api/desc?id=nope`, { pass: PASSCODE })).status).toBe(400);
+    expect(calls).toBe(0);
+  });
+  it("gives the old copy when YouTube fails, and a 502 when there is none", async () => {
+    stubGlobal("fetch", async () => new Response("", { status: 403 }));
+    expect((await call(`/api/desc?id=${VID}`, { pass: PASSCODE })).status).toBe(502);
+    await ensureSchema(env.DB);
+    await env.DB.prepare("INSERT INTO video_desc (vid, body, fetched) VALUES (?1, ?2, ?3)").bind(VID, "old text", 1).run();
+    expect((await (await call(`/api/desc?id=${VID}`, { pass: PASSCODE })).json()).desc).toBe("old text");
+  });
+});

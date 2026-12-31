@@ -21,6 +21,8 @@ It is deliberately small: static files plus a Cloudflare Worker, **all served by
 - **Simple layout.** Three tabs (Feed, Children, Settings). Pull down or tap the logo to refresh. Children's devices get their own bright, playful look with big buttons and a time-left ring.
 - **Phone-friendly.** Landscape full-screen mode with fading controls, Android back-button handling, light and dark themes, install prompts.
 - **Picture in Picture on iPhone.** iOS only allows PiP in Safari, not in Home Screen apps. GoodTube includes an "Open in Safari" hand-off page for that.
+- **Video descriptions.** The player's Description button shows the video's description, with links you can tap (they open outside GoodTube) and timestamps that jump to that point. Needs `YT_API_KEY`; each description costs 1 quota unit and is kept for a day. Your player only, not children's devices.
+- **Open in YouTube.** Sends the video, at the point you're at, to the YouTube app, for example to cast it to a Chromecast. GoodTube's Ad Skip and watch tracking don't follow it there. Your player only.
 
 ### What it does not do
 
@@ -70,6 +72,7 @@ API routes (all under `/api`). "Any" means a passcode (`X-Passcode` header) or a
 | `/api/config` | public | `{liveHost, watchUrl, sync, accounts, kids}` (not sensitive) |
 | `/api/check` | any | `ok` if the passcode or session is valid |
 | `/api/feed?id=UC...` | any | A channel's latest long-form videos (Atom XML). Served from the database if the channel was read in the last 15 minutes; otherwise from YouTube's feed, then the YouTube Data API if YouTube refuses (with `YT_API_KEY`), then the last saved copy. The `X-Feed` header says which: `saved`, `youtube`, `api` or `old` (last saved, because YouTube couldn't be reached) |
+| `/api/desc?id=VIDEO` | any | A video's description (`{desc}`), from the database if read in the last day, otherwise the YouTube Data API (needs `YT_API_KEY`) |
 | `/api/resolve?handle=@name` | any | `{id, name, avatar}` for a channel handle |
 | `/api/channel?id=UC...` | any | `{id, name, avatar}` for a channel ID |
 | `/api/video?id=VIDEOID` | any | `{id, title, author}` for a video |

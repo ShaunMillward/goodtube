@@ -25,6 +25,7 @@
 // Routes (all under /api; "any" = passcode or account, "acct" = account only):
 //   GET  /api/config            public   {"liveHost","watchUrl","sync","accounts","kids"}
 //   GET  /api/check             any      "ok" if the passcode or session is valid
+//   GET  /api/desc?id=VIDEO      any      a video's description (cached a day; YT_API_KEY)
 //   GET  /api/feed?id=UC...     any      channel's long-form videos feed (XML; X-Feed says saved/youtube/api/old)
 //   GET  /api/resolve?handle=@n any      {"id","name","avatar"}
 //   GET  /api/channel?id=UC...  any      {"id","name","avatar"}
@@ -68,7 +69,7 @@
 import { BadRequest, CHANNEL_RE, DUMMY_HASH, DUMMY_SALT, HANDLE_RE, KV_UPSERT, MAX_PASSWORD, MAX_SYNC_ITEMS, MIN_PASSWORD, SEC_HEADERS, USERNAME_RE, VIDEO_RE, checkPasscode, cleanItem, cleanKv, ensureSchema, hashPassword, ip, iterations, json, limited, log, makeToken, randomHex, readBody, readToken, saveItems, sessionCookie, sessionUser, startSession, text, verifyPassword } from "./src/core.js";
 import { scrape, upstream } from "./src/youtube.js";
 import { handleAdmin, isAdminName } from "./src/admin.js";
-import { channelFeed, lengthsFor, storeFeed } from "./src/videos.js";
+import { channelFeed, lengthsFor, storeFeed, descriptionFor } from "./src/videos.js";
 import { handleParentKids, handleChild, deleteChildrenStatements } from "./src/kids.js";
 
 export default {
@@ -295,6 +296,15 @@ async function handleAuthed(request, env, url, route, method, account, ctx) {
     if (!ids.length || ids.length > 50) return json({ error: "ids" }, 400);
     await ensureSchema(env.DB);
     return json(await lengthsFor(env, ids));
+  }
+
+  if (route === "/desc") {   // a video's description, for its links and timestamps (your player only)
+    if (!env.DB || !env.YT_API_KEY) return json({ error: "setup" }, 503);
+    const id = url.searchParams.get("id") || "";
+    if (!VIDEO_RE.test(id)) return json({ error: "bad id" }, 400);
+    await ensureSchema(env.DB);
+    const r = await descriptionFor(env, id);
+    return r.error ? json(r, 502) : json(r);
   }
 
   if (route === "/handoff") {

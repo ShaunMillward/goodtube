@@ -219,3 +219,38 @@ export function feedMessage(failed, oldNames, total) {
     : `${names.length} channels`;
   return { text: `Couldn't check ${who} for new videos just now, so you're seeing the last saved ones. GoodTube will try again in a few minutes.`, soft: true };
 }
+
+/**
+ * Splits a video description into plain text, web links and timestamps, so the player can make links tappable
+ * and timestamps jump to that point. Returns [{type: "text"|"link"|"time", text, url?, s?}].
+ */
+export function descParts(desc) {
+  const out = [], re = /(https?:\/\/[^\s<>"]+)|(\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b)/g;
+  const str = String(desc || "");
+  let last = 0, m;
+  const push = (type, text, extra) => { if (text) out.push({ type, text, ...extra }); };
+  while ((m = re.exec(str))) {
+    let text = m[0], tail = "";
+    if (m[1]) {
+      // Punctuation at the end belongs to the sentence, not the link; so does a ")" with no "(" to close
+      for (;;) {
+        const c = text.slice(-1), open = text.split("(").length, close = text.split(")").length;
+        if (!(/[.,;:!?'\]]/.test(c) || (c === ")" && close > open))) break;
+        tail = c + tail; text = text.slice(0, -1);
+      }
+      let ok = false; try { ok = /^https?:$/.test(new URL(text).protocol); } catch { /* not a real link */ }
+      push("text", str.slice(last, m.index));
+      if (ok) push("link", text, { url: text }); else push("text", text);
+    } else {
+      const n = text.split(":").map(Number), s = n.reduce((a, x) => a * 60 + x, 0);
+      const fine = n.slice(1).every(x => x < 60);
+      push("text", str.slice(last, m.index));
+      push(fine ? "time" : "text", text, fine ? { s } : {});
+    }
+    push("text", tail);
+    last = m.index + m[0].length;
+  }
+  push("text", str.slice(last));
+  // Join neighbouring text pieces
+  return out.reduce((a, p) => { const l = a[a.length - 1]; if (l && l.type === "text" && p.type === "text") l.text += p.text; else a.push(p); return a; }, []);
+}

@@ -2,6 +2,15 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.14] - 2026-12-31
+
+### Added
+- **Description** button in your player: shows the video's description from YouTube, with links you can tap (they open outside GoodTube) and timestamps that jump the video to that point. Below the video when upright; a panel beside it when sideways, which stays up while the buttons fade. Descriptions come from the YouTube Data API (1 quota unit each) and are kept for a day, so reopening one is free. New `GET /api/desc?id=` route and `video_desc` table (created automatically).
+- **Open in YouTube** button in your player: saves your place and opens the video at that point in the YouTube app (or youtube.com if the app isn't installed), so it can be cast to a Chromecast. Not on children's devices.
+
+### Changed
+- On phones held sideways the player's buttons sit two to a row, so all seven fit beside the video, even on an iPhone SE.
+
 ## [3.1.13] - 2026-12-28
 
 ### Fixed

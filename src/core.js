@@ -233,6 +233,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS channel_videos_cid ON channel_videos (cid, published)",
   "CREATE TABLE IF NOT EXISTS video_meta (vid TEXT PRIMARY KEY, dur INTEGER NOT NULL, age INTEGER NOT NULL, " +
     "kids INTEGER NOT NULL, fetched INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS video_desc (vid TEXT PRIMARY KEY, body TEXT NOT NULL, fetched INTEGER NOT NULL)",
   // Secrets the Worker makes for itself (the hand-off token key)
   "CREATE TABLE IF NOT EXISTS app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
 ];

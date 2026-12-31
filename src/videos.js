@@ -224,3 +224,28 @@ export async function ensureDetails(env, ids, now = Date.now()) {
   }
   return got;
 }
+
+export const DESC_FRESH_MS = 24 * 3600 * 1000;   // descriptions rarely change; a day keeps added links reasonably current
+const DESC_MAX = 5000;                            // YouTube's own limit
+
+/**
+ * A video's description, from the database if it was read in the last day, otherwise from the YouTube Data API
+ * (1 quota unit). Returns {desc} ("" for a video with none or that YouTube doesn't know), or {error}.
+ */
+export async function descriptionFor(env, vid, now = Date.now()) {
+  const row = await env.DB.prepare("SELECT body, fetched FROM video_desc WHERE vid = ?1").bind(vid).first();
+  if (row && now - row.fetched < DESC_FRESH_MS) return { desc: row.body };
+  const q = new URLSearchParams({ part: "snippet", id: vid, fields: "items(snippet(description))" });
+  let res;
+  try { res = await upstream(`https://www.googleapis.com/youtube/v3/videos?${q}`, { headers: { "X-Goog-Api-Key": env.YT_API_KEY } }); }
+  catch { res = null; }
+  if (!res || !res.ok) {
+    log("desc_failed", { vid, status: res ? res.status : "net" });
+    return row ? { desc: row.body } : { error: "upstream" };   // an old copy beats nothing
+  }
+  const item = ((await res.json()).items || [])[0];
+  const desc = String((item && item.snippet && item.snippet.description) || "").slice(0, DESC_MAX);
+  await env.DB.prepare("INSERT INTO video_desc (vid, body, fetched) VALUES (?1, ?2, ?3) " +
+    "ON CONFLICT (vid) DO UPDATE SET body = excluded.body, fetched = excluded.fetched").bind(vid, desc, now).run();
+  return { desc };
+}

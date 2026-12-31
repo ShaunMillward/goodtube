@@ -1,9 +1,9 @@
-import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft, feedMessage } from "./shared.js";
+import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classify, makeSkipper, itemFor, mergeRemote, prune, projectKv, diffKv, applyKv, playNeeds, mindStale, mindLeft, feedMessage, descParts } from "./shared.js";
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.13";
-const BUILD_NOTE = "Player fixes";
+const VERSION = "3.1.14";
+const BUILD_NOTE = "Descriptions and Open in YouTube";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -655,6 +655,7 @@ async function play(v) {
   $("vtitle").textContent = v.title; vch.textContent = ""; vch.append(avatar(pc, 36), mkEl("span", "", v.author ? `${v.author}${v.published ? " • " + ago(v.published) : ""}` : "Shared link"));
   vch.onclick = () => { if (pc) { closePlayer(); openChannel(pc.id); } };
   skipper.load(v.id); prefetchHandoff(v.id); ccDone = false; uiPlaying = false; showUi();
+  showDesc(false);
   const slot = $("slot"); slot.innerHTML = '<div id="yt"></div><div class="edge l"></div><div class="edge r"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
@@ -778,6 +779,53 @@ const pipOn = () => pipMode && !isStandalone();
 const showPip = () => { $("pipBtn").style.display = isStandalone() ? "none" : ""; $("pipBtn").textContent = "PiP: " + (pipMode ? "On" : "Off"); };
 showPip();
 $("pipBtn").onclick = () => { pipMode = !pipMode; save("pip", pipMode); showPip(); toast(pipMode ? "PiP on: applies from the next video" : "PiP off: applies from the next video", 3000); };
+// Open the video in the YouTube app (to cast it to a Chromecast, say). GoodTube's Ad Skip and watch tracking don't
+// follow it there, so your place is saved first. On iPhone the app's own link is tried, then the web page.
+$("ytBtn").onclick = () => {
+  if (!current) return;
+  const t = player && player.getCurrentTime ? Math.floor(player.getCurrentTime()) : 0, id = current.id;
+  const web = `https://www.youtube.com/watch?v=${id}${t ? `&t=${t}s` : ""}`;
+  closePlayer();
+  if (isIOS()) {
+    location.href = `youtube://www.youtube.com/watch?v=${id}${t ? `&t=${t}` : ""}`;
+    setTimeout(() => { if (!document.hidden) launch(web); }, 1500);   // still here: the YouTube app isn't installed
+  } else window.open(web, "_blank", "noopener");
+};
+// The description, with its links tappable (they open outside GoodTube) and timestamps jumping to that point
+const descCache = {};
+function showDesc(open) {
+  $("desc").hidden = !open; $("descBtn").setAttribute("aria-expanded", String(open));
+  $("descBtn").textContent = open ? "Hide description" : "Description";
+  if (open && current) loadDesc(current.id);
+}
+async function loadDesc(id) {
+  const box = $("descText");
+  const fill = desc => {
+    if (!current || current.id !== id) return;   // another video has opened since
+    box.textContent = "";
+    if (!desc) { box.append(mkEl("span", "dnote", "This video has no description.")); return; }
+    for (const p of descParts(desc)) {
+      if (p.type === "link") {
+        const a = mkEl("a", "", p.text); a.href = p.url; a.target = "_blank"; a.rel = "noopener noreferrer"; box.append(a);
+      } else if (p.type === "time") {
+        box.append(mkEl("button", "ts", p.text, () => { if (player && player.seekTo) { player.seekTo(p.s, true); player.playVideo(); } }));
+      } else box.append(document.createTextNode(p.text));
+    }
+  };
+  if (id in descCache) return fill(descCache[id]);
+  box.textContent = ""; box.append(mkEl("span", "dnote", "Loading…"));
+  try {
+    const r = await fetch(`${API}/desc?id=${encodeURIComponent(id)}`, hdr());
+    if (!r.ok) throw new Error(String(r.status));
+    descCache[id] = (await r.json()).desc || "";
+    fill(descCache[id]);
+  } catch (e) {
+    console.warn("Description failed", e.message);
+    if (current && current.id === id) { box.textContent = ""; box.append(mkEl("span", "dnote", "Couldn't load the description. Try again in a moment.")); }
+  }
+}
+$("descBtn").onclick = () => showDesc($("desc").hidden);
+$("descHide").onclick = () => showDesc(false);
 $("close").onclick = () => closePlayer();
 $("toggle").onclick = () => {
   setSeen(current.id, !seen[current.id]);
