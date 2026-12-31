@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.2.5] - 2026-12-31
+
+### Changed
+- The pause and play icons now match YouTube's (measured from screenshots): pause is 27px tall with 7.3px rounded bars 6.3px apart, and play is a 21×27px triangle in the same spot, as YouTube draws it. The two no longer show as a slightly larger grey icon behind ours.
+
 ## [3.2.4] - 2026-12-31
 
 ### Fixed

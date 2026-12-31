@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.2.4";
-const BUILD_NOTE = "Thumbnail fits before play";
+const VERSION = "3.2.5";
+const BUILD_NOTE = "Pause icon matches YouTube";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -812,8 +812,8 @@ async function fetchDesc(id) {
   return descCache[id];
 }
 // ---- GoodTube's own player controls (YouTube's are switched off) ----
-const PLAY_SVG = '<svg width="56" height="56" viewBox="0 0 56 56" fill="currentColor" aria-hidden="true"><path d="M20.5 15v26l23-13z"/></svg>';
-const PAUSE_SVG = '<svg width="56" height="56" viewBox="0 0 56 56" fill="currentColor" aria-hidden="true"><path d="M19 16h6.5v24H19zM30.5 16H37v24h-6.5z"/></svg>';
+const PLAY_SVG = '<svg width="56" height="56" viewBox="0 0 56 56" fill="currentColor" aria-hidden="true"><path d="M17.5 14.5v27L38.5 28z"/></svg>';
+const PAUSE_SVG = '<svg width="56" height="56" viewBox="0 0 56 56" fill="currentColor" aria-hidden="true"><rect x="17.5" y="14.5" width="7.3" height="27" rx="1.6"/><rect x="31.2" y="14.5" width="7.3" height="27" rx="1.6"/></svg>';
 let pcT = null, dragging = false, chapters = [], segDur = 0, ccOn = false;
 function playIcon() {
   const b = $("pcPlay"); b.innerHTML = uiPlaying ? PAUSE_SVG : PLAY_SVG;   // fixed SVG strings, nothing from outside
