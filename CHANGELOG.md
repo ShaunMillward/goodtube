@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.2.3] - 2026-12-31
+
+### Changed
+- The play/pause button is now the same size as YouTube's own paused button underneath it (56px, with a matching triangle), so the two sit as one instead of showing as two circles. The 10-second buttons are a little smaller (48px) to match.
+
 ## [3.2.2] - 2026-12-31
 
 ### Changed

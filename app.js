@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.2.2";
-const BUILD_NOTE = "Hide YouTube pause overlays";
+const VERSION = "3.2.3";
+const BUILD_NOTE = "Play button matches YouTube";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -811,8 +811,8 @@ async function fetchDesc(id) {
   return descCache[id];
 }
 // ---- GoodTube's own player controls (YouTube's are switched off) ----
-const PLAY_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
-const PAUSE_SVG = '<svg width="34" height="34" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
+const PLAY_SVG = '<svg width="56" height="56" viewBox="0 0 56 56" fill="currentColor" aria-hidden="true"><path d="M20.5 15v26l23-13z"/></svg>';
+const PAUSE_SVG = '<svg width="56" height="56" viewBox="0 0 56 56" fill="currentColor" aria-hidden="true"><path d="M19 16h6.5v24H19zM30.5 16H37v24h-6.5z"/></svg>';
 let pcT = null, dragging = false, chapters = [], segDur = 0, ccOn = false;
 function playIcon() {
   const b = $("pcPlay"); b.innerHTML = uiPlaying ? PAUSE_SVG : PLAY_SVG;   // fixed SVG strings, nothing from outside

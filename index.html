@@ -170,8 +170,9 @@ html.lock #tabs{display:none}
 #pc::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(0,0,0,.25),transparent 30%,transparent 50%,rgba(0,0,0,.75));transition:opacity .3s}
 #player.native #pc{display:none}
 .pcMid{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:center;align-items:center;gap:clamp(28px,11vw,80px);transition:opacity .3s}
-#player .pcb{width:52px;height:52px;padding:0;border-radius:50%;background:rgba(0,0,0,.45);border:0;display:grid;place-items:center;cursor:pointer}
-#player .pcb.big{width:68px;height:68px}
+#player .pcb{width:48px;height:48px;padding:0;border-radius:50%;background:rgba(0,0,0,.4);border:0;display:grid;place-items:center;cursor:pointer}
+/* Same size as YouTube's own paused button (56px, triangle about 24px), so the two sit as one */
+#player .pcb.big{width:56px;height:56px}
 .pcBot{position:relative;padding:0 14px 4px;transition:opacity .3s}
 .pcRow{display:flex;align-items:center;gap:8px;min-height:34px;font-size:13px;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #pcChap{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#e5e7eb}
