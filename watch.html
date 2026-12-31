@@ -12,6 +12,8 @@
 :root{--bg:#f4f6f8;--card:#fff;--ink:#14181f;--mute:#667085;--line:#dde2e8;--acc:#0f766e;color-scheme:light dark}
 @media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4}}
 *{box-sizing:border-box}
+/* iOS enlarges long passages of text after the phone has been sideways ("text autosizing"); keep sizes as written */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
 .logo{display:inline-flex;align-items:center;font-size:20px;font-weight:700;letter-spacing:-.3px}

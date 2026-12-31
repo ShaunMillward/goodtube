@@ -2,6 +2,12 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.17] - 2026-12-31
+
+### Fixed
+- After the phone had been sideways (especially turned upright while locked or in the background), the player could come back squashed: the video box kept its sideways size, so the video looked about 4:3, and text, most noticeably the description, came back much larger. The video box is now sized by CSS alone, so there's no leftover sideways size, and the app re-checks its layout when it comes back on screen.
+- iOS no longer enlarges long passages of text after a rotation ("text autosizing" is switched off on all pages, keeping text at the sizes set).
+
 ## [3.1.16] - 2026-12-31
 
 ### Changed

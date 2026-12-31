@@ -19,6 +19,8 @@
 @media(prefers-color-scheme:dark){:root{--bg:#14181f;--card:#1c222b;--ink:#eef1f5;--mute:#98a2b3;--line:#2b3340;--acc:#5eead4;--bad:#f97066}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* iOS enlarges long passages of text after the phone has been sideways ("text autosizing"); keep sizes as written */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 /* App shell: the document itself never scrolls. The main screens (feed, Children, Settings) scroll inside #app, and
    the player, sub-screens and help are separate full-screen layers beside it, so rotating the phone or swiping can't
@@ -248,7 +250,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 }
 @media(orientation:landscape){
 #player{padding:0;flex-direction:row;justify-content:center;align-items:center;cursor:pointer}
-#slot{flex:none;width:auto;height:100%;max-width:100%;aspect-ratio:16/9}
+#slot{flex:none;width:min(100%,100vh * 16 / 9);width:min(100%,100dvh * 16 / 9);height:auto;aspect-ratio:16/9}
 /* Sideways: one slim bar along the bottom, over a shadow so it reads on any video, fading while it plays */
 #player::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;z-index:1;pointer-events:none;background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .35s}
 #player .top,.info{position:absolute;z-index:2;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:0;transition:opacity .35s}

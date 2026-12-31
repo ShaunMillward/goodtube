@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.16";
-const BUILD_NOTE = "Description shown upright";
+const VERSION = "3.1.17";
+const BUILD_NOTE = "Rotation fixes";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -731,16 +731,16 @@ function showUi() {
 $("player").addEventListener("click", e => { if (!e.target.closest("button,select,iframe")) showUi(); });
 $("player").addEventListener("touchstart", e => { if (e.target.closest("button,select")) showUi(); }, { passive: true });
 // Size the video box explicitly and tell YouTube's player, so it re-lays out after rotating
+// The video box is sized by CSS alone (16:9, fitted to the screen either way up). It used to be sized here when
+// sideways, and if the phone was turned upright while asleep or in the background the sideways size could stick,
+// squashing the video to about 4:3. This now only clears any old size and tells the player its box.
 function fitPlayer() {
-  const slot = $("slot");
-  if (matchMedia("(orientation:landscape)").matches) {
-    const w = Math.min(innerWidth, innerHeight * 16 / 9);
-    slot.style.width = w + "px"; slot.style.height = (w * 9 / 16) + "px";
-  } else { slot.style.width = ""; slot.style.height = ""; }
+  const slot = $("slot"); slot.style.width = ""; slot.style.height = "";
   try { if (player && player.setSize) player.setSize(slot.clientWidth, slot.clientHeight); } catch { /* player not ready yet */ }
 }
 const refit = () => { showUi(); fitPlayer(); setTimeout(fitPlayer, 300); };
 addEventListener("resize", refit); addEventListener("orientationchange", refit);
+addEventListener("pageshow", refit); document.addEventListener("visibilitychange", () => { if (!document.hidden) refit(); });
 // Experimental: bring back YouTube's own full-screen button, which opens the system player (with Picture in Picture)
 // iPhone/iPad home-screen app only: hand the video to a GoodTube player page in Safari, where Picture in Picture works
 const isIOS = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
