@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.2.4] - 2026-12-31
+
+### Fixed
+- Before a video first played, YouTube's picture of it didn't fit (it was zoomed and cropped), because YouTube's frame was already twice the height of the box. The frame now only grows once the video is playing; until then it fits the box, so the picture fits, and YouTube's own red play button takes the first tap (iPhones only start a video from a tap on YouTube's player). GoodTube's controls appear once it's playing. Until then, its title link and logo are covered so they can't be tapped by accident.
+
 ## [3.2.3] - 2026-12-31
 
 ### Changed

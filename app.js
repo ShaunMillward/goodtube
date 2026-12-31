@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.2.3";
-const BUILD_NOTE = "Play button matches YouTube";
+const VERSION = "3.2.4";
+const BUILD_NOTE = "Thumbnail fits before play";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -618,7 +618,7 @@ function noCaps(p) {
 
 // Playing starts the progress saves, Ad Skip and the controls fading in landscape
 function startedPlaying(p) {
-  uiPlaying = true; showUi(); playIcon(); mindLast = performance.now();
+  uiPlaying = true; $("player").classList.remove("unstarted"); showUi(); playIcon(); mindLast = performance.now();
   if (p.getPlaybackRate() !== speed) p.setPlaybackRate(speed);
   // YouTube can switch captions on as playback starts (a remembered choice or the device's accessibility
   // setting) whatever cc_load_policy says, so turn them off again once it's playing
@@ -660,6 +660,7 @@ async function play(v) {
   showDesc(false); showMore(false); $("below").scrollTop = 0;
   // GoodTube's own controls, unless the PiP option is on: that needs YouTube's full-screen button
   const native = pipOn(); $("player").classList.toggle("native", native);
+  $("player").classList.add("unstarted");   // until it first plays: see the CSS for #player.unstarted
   resetControls(v.id);
   $("ytwrap").innerHTML = '<div id="yt"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
@@ -849,7 +850,7 @@ function drawControls(t, d) {
   s.setAttribute("aria-valuetext", `${clock(t)} of ${clock(d)}${c ? ", " + c.title : ""}`);
 }
 $("pc").addEventListener("click", e => {
-  if (e.target.closest("button,input")) return;
+  if (e.target.closest("button,input") || $("player").classList.contains("unstarted")) return;
   // A tap on the video shows the controls, or hides them while it plays
   if ($("player").classList.contains("hide-ui") || !uiPlaying) showUi(); else hideUi();
 });

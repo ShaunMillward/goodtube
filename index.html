@@ -164,7 +164,15 @@ html.lock #tabs{display:none}
    video is paused, and no setting turns them off. So the frame is made twice the height of the box and centred:
    YouTube fits the video to the width, so the picture is exactly the same, and those bars land in the parts of the
    frame above and below the box, out of sight. With YouTube's own controls (PiP option), the frame fits normally. */
-#player:not(.native) #ytwrap iframe{position:absolute;left:0;top:-50%;width:100%;height:200%}
+#player:not(.native):not(.unstarted) #ytwrap iframe{position:absolute;left:0;top:-50%;width:100%;height:200%}
+/* Before a video first plays, YouTube's frame fits the box (so its picture of the video fits) and its own red play
+   button takes the tap: iPhones only start a video from a tap on YouTube's player. Our controls appear once it plays;
+   until then, bands at the top and bottom stop taps reaching YouTube's title link and logo. */
+#player.unstarted #pc{pointer-events:none}
+#player.unstarted .pcMid,#player.unstarted .pcBot,#player.unstarted #pc::before{display:none}
+.pcGuard{display:none;position:absolute;left:0;right:0;height:24%;pointer-events:auto}
+.pcGuard.t{top:0}.pcGuard.b{bottom:0}
+#player.unstarted .pcGuard{display:block}
 /* Our controls: one layer over the video that fades while it plays; tap the video to bring it back or hide it */
 #pc{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:flex-end;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #pc::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(0,0,0,.25),transparent 30%,transparent 50%,rgba(0,0,0,.75));transition:opacity .3s}
@@ -413,6 +421,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <div id="ytwrap"></div>
     <!-- GoodTube's own controls over the video (YouTube's are switched off), and a shield that takes the taps -->
     <div id="pc">
+      <div class="pcGuard t"></div><div class="pcGuard b"></div>
       <div class="pcMid">
         <button id="pcBack" class="pcb" aria-label="Back 10 seconds"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" font-size="6.4" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">10</text></svg></button>
         <button id="pcPlay" class="pcb big" aria-label="Play"></button>
