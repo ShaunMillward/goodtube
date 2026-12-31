@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.1.15";
-const BUILD_NOTE = "Tidier player controls";
+const VERSION = "3.1.16";
+const BUILD_NOTE = "Description shown upright";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -655,7 +655,7 @@ async function play(v) {
   $("vtitle").textContent = v.title; vch.textContent = ""; vch.append(avatar(pc, 36), mkEl("span", "", v.author ? `${v.author}${v.published ? " • " + ago(v.published) : ""}` : "Shared link"));
   vch.onclick = () => { if (pc) { closePlayer(); openChannel(pc.id); } };
   skipper.load(v.id); prefetchHandoff(v.id); ccDone = false; uiPlaying = false; showUi();
-  showDesc(false); showMore(false);
+  showDesc(false); showMore(false); $("below").scrollTop = 0;
   const slot = $("slot"); slot.innerHTML = '<div id="yt"></div><div class="edge l"></div><div class="edge r"></div>'; fitPlayer();
   const start = !seen[v.id] && progress[v.id] ? Math.max(0, Math.floor(progress[v.id].t) - 3) : 0;
   try {
@@ -794,11 +794,20 @@ $("ytBtn").onclick = () => {
 };
 // The description, with its links tappable (they open outside GoodTube) and timestamps jumping to that point
 const descCache = {};
+// Upright, the description is always shown under the buttons; sideways, the Description button opens it as a panel
+const upright = matchMedia("(orientation: portrait)");
+let descOpen = false;   // the sideways panel
 function showDesc(open) {
-  $("desc").hidden = !open; $("descBtn").setAttribute("aria-expanded", String(open));
-  $("player").classList.toggle("desc-open", open);
-  if (open) { showMore(false); if (current) loadDesc(current.id); $("descHide").focus({ preventScroll: true }); }
+  descOpen = open; $("descBtn").setAttribute("aria-expanded", String(open));
+  descIfUpright();
+  if (open) { showMore(false); $("descHide").focus({ preventScroll: true }); }
 }
+function descIfUpright() {
+  const show = upright.matches || descOpen;
+  $("desc").hidden = !show;
+  if (show && current && $("player").classList.contains("on")) loadDesc(current.id);
+}
+upright.addEventListener("change", descIfUpright);
 async function loadDesc(id) {
   const box = $("descText");
   const fill = desc => {
@@ -825,7 +834,7 @@ async function loadDesc(id) {
     if (current && current.id === id) { box.textContent = ""; box.append(mkEl("span", "dnote", "Couldn't load the description. Try again in a moment.")); }
   }
 }
-$("descBtn").onclick = () => showDesc($("desc").hidden);
+$("descBtn").onclick = () => showDesc(!descOpen);
 $("descHide").onclick = () => { showDesc(false); $("descBtn").focus({ preventScroll: true }); };
 // More: Ad Skip, Open in Safari, Open in YouTube and PiP, in a small menu that closes on a choice or a tap elsewhere
 function showMore(open) {

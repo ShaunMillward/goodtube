@@ -236,8 +236,16 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 #descText a{color:#8ab4f8}
 #descText .ts{color:#8ab4f8;background:none;border:0;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
 #descText .dnote{color:#9ca3af}
-/* Upright: while the description is open it takes over the space below the video */
-@media(orientation:portrait){#player.desc-open .info{display:none}}
+/* Upright: the description is always there, under the buttons, and everything below the video scrolls together
+   (like YouTube's own app), so there's no small box to scroll inside */
+#below{display:contents}
+@media(orientation:portrait){
+#below{display:block;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:16px}
+#desc{display:block;flex:none;overflow:visible;margin:16px 16px 0}
+#desc .dhead{padding:12px 16px 2px;border-bottom:0}
+#desc .dhead .pill,#descBtn{display:none}
+#descText{overflow:visible;padding:4px 16px 16px}
+}
 @media(orientation:landscape){
 #player{padding:0;flex-direction:row;justify-content:center;align-items:center;cursor:pointer}
 #slot{flex:none;width:auto;height:100%;max-width:100%;aspect-ratio:16/9}
@@ -371,6 +379,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 <div id="player">
   <div class="top"><button id="close" class="pill">Close</button><button id="toggle" class="pill">Mark watched</button></div>
   <div id="slot"></div>
+  <div id="below">
   <div class="info">
     <div id="vtitle"></div><button id="vch" class="vch"></button>
     <div class="ctrls">
@@ -391,6 +400,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <div class="dhead"><h2 id="descTitle">Description</h2><button id="descHide" class="pill">Hide</button></div>
     <div id="descText" tabindex="0"></div>
   </section>
+  </div>
   <button id="skipBack" class="pill" hidden></button>
   <div id="mindUp" hidden><div class="mbox"><h2>That's your time</h2><p id="mindUpText"></p>
     <button id="mindFinish" class="pill">Finish this video</button><button id="mindStop" class="pill">Stop here</button></div></div>
@@ -444,7 +454,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Ad Skip: On/Off</b> (in the player's More menu) <a href="https://sponsor.ajay.app" target="_blank" rel="noopener">(Using SponsorBlock)</a>: automatically jumps over sponsor reads, self-promotion and "subscribe" reminders, using the community-run SponsorBlock database. It stays 3 seconds clear of each end of a marked section in case it's marked badly. A pill appears when it skips; tap it within 6 seconds to go back. Brand-new videos often have no marked sections yet.</li>
     <li><b>Mark watched / unwatched</b>: sets the status by hand and closes the video.</li>
     <li><b>Full screen</b>: turn your phone sideways. The video is centred and fills the screen. The buttons fade away a few seconds after playback starts; tap the black space beside the video to bring them back.</li>
-    <li><b>Description</b>: shows the video's description from YouTube. Links open outside GoodTube; timestamps jump the video to that point.</li>
+    <li><b>Description</b>: the video's description from YouTube, shown under the buttons when your phone is upright (scroll down), or with the Description button when it's sideways. Links open outside GoodTube; timestamps jump the video to that point.</li>
     <li><b>Open in YouTube</b> (in More): saves your place and opens the video at that point in the YouTube app, for example to cast it to a Chromecast. Ad Skip and watch tracking don't follow it there.</li>
     <li><b>Open in Safari</b> (in More; iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
     <li><b>Accounts and sync</b>: sign in with a username and password (Settings, then the account card at the top) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>

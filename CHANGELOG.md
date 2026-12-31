@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.1.16] - 2026-12-31
+
+### Changed
+- Upright, the description now shows by itself under the player's buttons, and everything below the video (title, channel, buttons, description) scrolls together as one page, like YouTube's own app, instead of in a small box. The Description button only appears sideways, where it opens the panel as before.
+
 ## [3.1.15] - 2026-12-31
 
 ### Changed
