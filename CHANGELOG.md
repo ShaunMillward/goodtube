@@ -2,6 +2,11 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.3.1] - 2027-01-01
+
+### Fixed
+- Double-tapping (for example switching quickly between the tabs at the bottom) could zoom the whole app in on iPhone. Double-tap zoom is now switched off on every page; pinch to zoom still works.
+
 ## [3.3.0] - 2027-01-01
 
 ### Added

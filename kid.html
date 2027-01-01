@@ -22,6 +22,8 @@
 [hidden]{display:none!important}
 /* iOS enlarges long passages of text after the phone has been sideways ("text autosizing"); keep sizes as written */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* No double-tap zoom: quick taps (switching tabs, say) were zooming the whole app. Pinch zoom still works. */
+html{touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:700 17px/1.4 Nunito,system-ui,sans-serif}
 /* The document never scrolls. The page is a column: the top bar (name and time left), then <main>, which fills the
    rest and scrolls on its own. The player is a full-screen layer beside it, so rotating or swiping can't move one

@@ -21,6 +21,8 @@
 [hidden]{display:none!important}
 /* iOS enlarges long passages of text after the phone has been sideways ("text autosizing"); keep sizes as written */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+/* No double-tap zoom: quick taps (switching tabs, say) were zooming the whole app. Pinch zoom still works. */
+html{touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
 /* App shell: the document itself never scrolls. The main screens (feed, Children, Settings) scroll inside #app, and
    the player, sub-screens and help are separate full-screen layers beside it, so rotating the phone or swiping can't
