@@ -201,6 +201,11 @@ html.lock #tabs{display:none}
 #pcSeek::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#ef4444;border:0}
 #pcSeek:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
 #player.hide-ui #pc::before,#player.hide-ui .pcMid,#player.hide-ui .pcBot{opacity:0;pointer-events:none}
+/* The "« 10 s" / "10 s »" shown on a double tap */
+#pcHint{position:absolute;top:50%;z-index:3;transform:translateY(-50%);padding:8px 16px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:600 15px/1.2 system-ui,sans-serif;opacity:0;transition:opacity .25s;pointer-events:none}
+#pcHint.l{left:12%}
+#pcHint.r{right:12%}
+#pcHint.on{opacity:1;transition:none}
 #lock{position:fixed;inset:0;background:var(--bg);z-index:30;display:none;align-items:center;justify-content:center;padding:24px}
 #lock.on{display:flex}
 #lock .in{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
@@ -424,6 +429,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <!-- GoodTube's own controls over the video (YouTube's are switched off), and a shield that takes the taps -->
     <div id="pc">
       <div class="pcGuard t"></div><div class="pcGuard b"></div>
+      <div id="pcHint" aria-hidden="true"></div>
       <div class="pcMid">
         <button id="pcBack" class="pcb" aria-label="Back 10 seconds"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" font-size="6.4" font-weight="700" text-anchor="middle" font-family="system-ui,sans-serif">10</text></svg></button>
         <button id="pcPlay" class="pcb big" aria-label="Play"></button>
@@ -514,7 +520,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
     <li><b>Open in YouTube</b> (in More): saves your place and opens the video at that point in the YouTube app, for example to cast it to a Chromecast. Ad Skip and watch tracking don't follow it there.</li>
     <li><b>Open in Safari</b> (in More; iPhone and iPad home-screen app only): sends the video to a GoodTube player page in Safari, where Picture in Picture works, starting from where you were with your speed and Ad Skip setting. If you're signed in to an account, where you get to in Safari is sent back to the app, so the video shows the right place (or as watched) when you switch back. With a passcode, Safari keeps its own progress. Switch back to GoodTube with the app switcher.</li>
     <li><b>Accounts and sync</b>: sign in with a username and password (Settings, then the account card at the top) and your channels, tags, played links, progress, watched marks, speed and Ad Skip setting follow you to every device. With just a passcode, everything stays on the device you're using.</li>
-    <li><b>Player controls</b>: tap the video to show or hide them. Play/pause, back and forward 10 seconds, a progress bar you can drag (split into the video's chapters, when its creator has added them, with the current chapter's name by the time), and CC for captions.</li>
+    <li><b>Player controls</b>: tap the video to show or hide them. Double-tap the left or right side of the video to skip back or forward 10 seconds; keep tapping to skip further. Play/pause, back and forward 10 seconds, a progress bar you can drag (split into the video's chapters, when its creator has added them, with the current chapter's name by the time), and CC for captions.</li>
     <li><b>PiP</b> (Picture in Picture, in More; while it's on, videos use YouTube's own controls instead of GoodTube's): on iPhone this only works when you open GoodTube in <b>Safari</b>, not from the home-screen icon, which is an iOS limit. In Safari it's on by default: play a video, tap YouTube's full-screen button, then the floating-window button, and the video keeps playing while you use other apps. In system full screen the app's own buttons and the skip pill don't show, and Ad Skip may pause while GoodTube is in the background. Safari keeps its own separate copy of your channels and settings.</li>
     <li><b>Subtitles</b> start off. The CC button in the player turns them on for a video.</li>
   </ul>

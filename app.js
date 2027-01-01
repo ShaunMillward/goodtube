@@ -2,8 +2,8 @@ import { load, save, isVid, timeOfDay, CHANNEL_RE, parseVid, clampSpeed, classif
 
 // MAJOR.MINOR.PATCH, bumped with every update (at least the last number) so you can tell a change has landed.
 // Keep in step with the cache name in sw.js and the top entry of CHANGELOG.md: test/version.test.js checks all three.
-const VERSION = "3.3.1";
-const BUILD_NOTE = "No double-tap zoom";
+const VERSION = "3.4.0";
+const BUILD_NOTE = "Double-tap to skip";
 const API = "/api";   // the API lives on the same address as the app (one Worker serves both)
 let IS_BETA = false, WATCH_URL = "";   // filled in from the Worker's /api/config
 
@@ -641,6 +641,11 @@ function watchPosition(p) {
     if (!uiPlaying && posLast >= 0 && pos > posLast + 0.3 && pos <= posLast + 4) startedPlaying(p);
     still = uiPlaying && posLast >= 0 && Math.abs(pos - posLast) < 0.05 ? still + 1 : 0;
     if (still >= 3) { still = 0; stoppedPlaying(); saveProgress(); }
+    // Paused with our button, but still moving 2 seconds later: YouTube isn't listening, so reconnect
+    if (pauseCheck && performance.now() - pauseCheck.at > 2000) {
+      const ignored = pos > pauseCheck.t + 1.5; pauseCheck = null;
+      if (ignored) { toast("Reconnected to YouTube."); return reconnectPlayer("pause ignored"); }
+    }
     posLast = pos;
   }, 1000);
 }
@@ -849,17 +854,59 @@ function drawControls(t, d) {
   if (!dragging) s.value = String(d ? Math.round(t / d * 1000) : 0);
   s.setAttribute("aria-valuetext", `${clock(t)} of ${clock(d)}${c ? ", " + c.title : ""}`);
 }
+// Taps on the video: one shows the controls (or hides them while it plays); two quick taps on the left or right
+// side skip back or forward 10 seconds, and each further quick tap adds another 10. A single tap waits a moment
+// to see whether a second follows, as in YouTube's own app.
+let tapT = null, lastTap = null;
 $("pc").addEventListener("click", e => {
   if (e.target.closest("button,input") || $("player").classList.contains("unstarted")) return;
-  // A tap on the video shows the controls, or hides them while it plays
-  if ($("player").classList.contains("hide-ui") || !uiPlaying) showUi(); else hideUi();
+  const r = $("pc").getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+  const side = x < 0.4 ? -1 : x > 0.6 ? 1 : 0, t = performance.now();
+  if (side && lastTap && lastTap.side === side && t - lastTap.at < 350) {
+    clearTimeout(tapT); tapT = null;
+    lastTap = { side, at: t, n: lastTap.n + 1 };
+    nudge(10 * side); skipHint(side, lastTap.n * 10);
+    return;
+  }
+  lastTap = { side, at: t, n: 0 };
+  clearTimeout(tapT);
+  tapT = setTimeout(() => { tapT = null; if ($("player").classList.contains("hide-ui") || !uiPlaying) showUi(); else hideUi(); }, side ? 280 : 0);
 });
+function skipHint(side, secs) {
+  const h = $("pcHint");
+  h.textContent = side < 0 ? `« ${secs} s` : `${secs} s »`;
+  h.className = side < 0 ? "l on" : "r on";
+  clearTimeout(h._t); h._t = setTimeout(() => { h.className = h.className.replace(" on", ""); }, 650);
+}
 // Changes the button straight away rather than waiting for YouTube to report it (its reports can go missing);
 // the position watch corrects it within a few seconds if the video didn't actually start
 $("pcPlay").onclick = () => {
   if (!player || !player.playVideo) return;
-  if (uiPlaying) { player.pauseVideo(); stoppedPlaying(); saveProgress(); } else { player.playVideo(); startedPlaying(player); }
+  if (uiPlaying) { player.pauseVideo(); stoppedPlaying(); saveProgress(); pauseCheck = { at: performance.now(), t: now() }; }
+  else { player.playVideo(); startedPlaying(player); }
 };
+
+// After the app has been in the background, iPhone can leave YouTube's player no longer taking orders from GoodTube
+// (it played, but Pause did nothing). So when the app comes back and the video didn't play while away, or when a
+// Pause is ignored, the player is rebuilt at the same point (a few seconds back), ready for YouTube's play button.
+let pauseCheck = null, hiddenAt = null;
+function reconnectPlayer(why) {
+  const v = current, pl = $("player");
+  if (!v || !pl.classList.contains("on") || pl.classList.contains("native")) return;
+  console.info("Reconnecting the player:", why);
+  saveProgress();
+  const scroll = $("below").scrollTop, descWas = descOpen;
+  clearInterval(timer); clearInterval(skipTimer); clearInterval(posT); clearInterval(pcT);
+  try { if (player && player.destroy) player.destroy(); } catch { /* already gone */ }
+  player = null; pauseCheck = null;
+  play(v).then(() => { $("below").scrollTop = scroll; if (descWas) showDesc(true); });
+}
+document.addEventListener("visibilitychange", () => {
+  if (!$("player").classList.contains("on")) return;
+  if (document.hidden) { hiddenAt = { at: Date.now(), t: now() }; return; }
+  const away = hiddenAt; hiddenAt = null;
+  if (away && Date.now() - away.at > 5000 && Math.abs(now() - away.t) < 1) reconnectPlayer("back from background");
+});
 const nudge = by => { if (!player || !player.seekTo) return; const d = dur(), t = Math.max(0, Math.min(d ? d - 1 : Infinity, now() + by)); player.seekTo(t, true); drawControls(t, d); showUi(); };
 $("pcBack").onclick = () => nudge(-10);
 $("pcFwd").onclick = () => nudge(10);

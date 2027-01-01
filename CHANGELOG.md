@@ -2,6 +2,14 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.4.0] - 2027-01-01
+
+### Added
+- Double-tap the left or right side of the video to skip back or forward 10 seconds, as in YouTube's app; each further quick tap adds another 10, and "« 20 s" / "10 s »" shows how far. The small 10-second buttons still work with one tap. A single tap on the sides now waits a moment to see whether a second follows before showing or hiding the controls; a tap in the middle is still instant.
+
+### Fixed
+- After the app had been in the background, pressing play could start the video but Pause then did nothing: iPhone can leave YouTube's player no longer taking orders from GoodTube. The player is now rebuilt at the same point (3 seconds back) when the app comes back after more than 5 seconds with the video not having played while away, and if a Pause is ignored (the video still moving 2 seconds later), with a "Reconnected to YouTube" message.
+
 ## [3.3.1] - 2027-01-01
 
 ### Fixed
