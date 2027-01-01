@@ -417,3 +417,47 @@ describe("getting a new child's channels ready", () => {
     expect(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM video_meta").get().n).toBe(Object.keys(VIDS).length);
   });
 });
+
+describe("chapters for children", () => {
+  function withDescription(desc) {
+    const youtube = globalThis.fetch, asked = [];
+    stubGlobal("fetch", async (url, init) => {
+      url = String(url);
+      if (url.startsWith("https://www.googleapis.com/youtube/v3/videos") && new URL(url).searchParams.get("part") === "snippet") {
+        asked.push(new URL(url).searchParams.get("id"));
+        return Response.json({ items: [{ snippet: { description: desc } }] });
+      }
+      return youtube(url, init);
+    });
+    return asked;
+  }
+  const DESC = "Watch this!\nhttps://example.com/shop\n0:00 Start\n2:00 Building it\n5:30 Does it fly?";
+  it("sends the chapters (times and names only, no description or links) when skipping is allowed", async () => {
+    const { child } = await childOf({ skip: true });
+    fakeYouTube();
+    await call("/api/kid/videos?fits=3600", { cookie: child });   // stores this child's channel's videos
+    withDescription(DESC);
+    const r = await call(`/api/kid/chapters?id=${vid("fits600")}`, { cookie: child });
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body).toEqual({ chapters: [{ s: 0, title: "Start" }, { s: 120, title: "Building it" }, { s: 330, title: "Does it fly?" }] });
+    expect(JSON.stringify(body).includes("example.com")).toBe(false);
+  });
+  it("sends none, and asks YouTube nothing, when skipping isn't allowed", async () => {
+    const { child } = await childOf();
+    fakeYouTube();
+    await call("/api/kid/videos?fits=3600", { cookie: child });
+    const asked = withDescription(DESC);
+    expect(await (await call(`/api/kid/chapters?id=${vid("fits600")}`, { cookie: child })).json()).toEqual({ chapters: [] });
+    expect(asked).toEqual([]);
+  });
+  it("only for videos from the child's own channels", async () => {
+    const { child } = await childOf({ skip: true });
+    fakeYouTube();
+    await call("/api/kid/videos?fits=3600", { cookie: child });
+    const asked = withDescription(DESC);
+    expect((await call("/api/kid/chapters?id=notMineXXXX", { cookie: child })).status).toBe(404);
+    expect((await call("/api/kid/chapters?id=bad", { cookie: child })).status).toBe(400);
+    expect(asked).toEqual([]);
+  });
+});

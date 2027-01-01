@@ -3,7 +3,7 @@
 // controls. Time is counted from actual playing and reported every 30 seconds ("ticks"); the server keeps
 // the total, so reloading the page or clearing its data doesn't reset anything.
 
-import { load, save, isVid, makeSkipper, timeOfDay } from "./shared.js";
+import { load, save, isVid, makeSkipper, timeOfDay, chapterAt } from "./shared.js";
 
 const API = "/api";
 const $ = id => document.getElementById(id);
@@ -243,7 +243,8 @@ async function sendTick() {
 async function play(v) {
   current = v; warned = false; everPlayed = false; playing = false; unsent = 0; skippedUnsent = 0; lastPos = v.t || 0; stillFor = 0;
   stopWaiting();
-  $("player").classList.add("on"); $("pp").textContent = "Pause"; $("shield").hidden = true; $("seekRow").hidden = !child.skip; dragging = false;
+  $("player").classList.add("on"); $("player").classList.remove("played"); $("pp").textContent = "Pause"; $("shield").hidden = true; $("seekRow").hidden = !child.skip; dragging = false;
+  loadChapters(v.id);
   $("slot").innerHTML = '<div id="yt"></div><div class="guard t" aria-hidden="true"></div><div class="guard b" aria-hidden="true"></div>';
   for (const g of $("slot").querySelectorAll(".guard")) g.onclick = () => { if (player && player.playVideo && !playing) player.playVideo(); };
   await loadYT();
@@ -256,11 +257,14 @@ async function play(v) {
       onStateChange: e => {
         accrue();
         playing = e.data === 1;
+        // Stopped: measure from here, so movement from just before the pause isn't taken as still playing (which
+        // flipped the button back to Pause and, 3 seconds later, gave back more seconds than had been counted)
+        if (!playing) lastPos = e.target.getCurrentTime();
         $("pp").textContent = playing ? "Pause" : "Play";
         wake();   // controls show on any change, and fade again only while playing
         // Once it's playing, cover the video so taps can't reach YouTube's own links and controls
         if (playing && !everPlayed) {
-          everPlayed = true; $("shield").hidden = false;
+          everPlayed = true; $("shield").hidden = false; $("player").classList.add("played");
           // YouTube can switch captions on as playback starts (a remembered choice or the device's
           // accessibility setting) whatever cc_load_policy says, so apply the CC button's state again
           const p = e.target; setTimeout(() => setCaps(p), 300); setTimeout(() => setCaps(p), 1500);
@@ -289,7 +293,7 @@ function everySecond() {
   if (!playing && pos > lastPos + 0.3 && pos <= lastPos + 4) {
     const d = pos - lastPos; unsent += d; budgetLeft -= d; sessionLeft -= d;
     playing = true; $("pp").textContent = "Pause"; wake();
-    if (!everPlayed) { everPlayed = true; $("shield").hidden = false; }
+    if (!everPlayed) { everPlayed = true; $("shield").hidden = false; $("player").classList.add("played"); }
   }
   // And the other way: counted as playing but not moving for 3 seconds (a pause or buffering YouTube didn't
   // report) stops the count, and those seconds are given back
@@ -327,21 +331,44 @@ async function stopForTime() { await closePlayer(); showFinished(endReason()); }
 $("pp").onclick = () => {
   if (!player) return;
   // set the state here too, in case YouTube's own report of it goes missing
-  if (playing) { player.pauseVideo(); accrue(); playing = false; $("pp").textContent = "Play"; } else player.playVideo();
+  if (playing) { player.pauseVideo(); accrue(); playing = false; $("pp").textContent = "Play"; lastPos = player.getCurrentTime(); } else player.playVideo();
 };
 $("back10").onclick = () => { if (!player) return; const p = Math.max(0, player.getCurrentTime() - 10); lastPos = p; player.seekTo(p, true); };
 // The progress bar: shown only when a parent allows skipping ahead. Dragging moves through the video; a jump forward
 // is noted for the parent's history by everySecond, not counted as watching time.
 let dragging = false;
+// Creator chapters (only when skipping is allowed, as that's when the bar shows): marks on the bar, and the name of
+// the chapter you're in, or dragging to. The server sends times and names only, never the description's links.
+let chapters = [], marksFor = 0;
+async function loadChapters(id) {
+  chapters = []; marksFor = 0; $("sMarks").textContent = ""; $("sChap").hidden = true;
+  if (!child.skip) return;
+  try {
+    const r = await api(`/kid/chapters?id=${encodeURIComponent(id)}`);
+    const got = r.ok ? (await r.json()).chapters || [] : [];
+    if (current && current.id === id) chapters = got;
+  } catch { /* no chapters then */ }
+}
+function showChapter(t, dur) {
+  if (!chapters.length || !dur) return;
+  if (marksFor !== dur) {   // a mark where each chapter after the first starts
+    const m = $("sMarks"); m.textContent = "";
+    for (const c of chapters.slice(1)) if (c.s < dur) { const i = document.createElement("div"); i.style.left = `${c.s / dur * 100}%`; m.append(i); }
+    marksFor = dur;
+  }
+  const c = chapterAt(chapters, t);
+  $("sChap").hidden = !c || !c.title; $("sChap").textContent = c ? c.title : "";
+}
 function showSeek(pos, dur) {
   const r = $("seek");
-  if (!dragging) { r.max = Math.max(1, Math.round(dur)); r.value = Math.round(pos); $("sNow").textContent = clock(pos); }
+  if (!dragging) { r.max = Math.max(1, Math.round(dur)); r.value = Math.round(pos); $("sNow").textContent = clock(pos); showChapter(pos, dur); }
   $("sDur").textContent = clock(dur);
   r.style.setProperty("--p", `${(r.value / r.max) * 100}%`);
 }
 $("seek").addEventListener("input", () => {
   dragging = true; wake();
   const r = $("seek"); $("sNow").textContent = clock(r.value); r.style.setProperty("--p", `${(r.value / r.max) * 100}%`);
+  showChapter(Number(r.value), Number(r.max));
 });
 $("seek").addEventListener("change", () => {
   dragging = false;

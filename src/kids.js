@@ -14,8 +14,8 @@ import {
   CHANNEL_RE, VIDEO_RE, MAX_PASSWORD, json, text, randomHex, readBody, iterations, hashPassword, verifyPassword,
   startSession, startChildSession, saveItems, log,
 } from "./core.js";
-import { channelFeed, storeFeed, ensureDetails } from "./videos.js";
-import { classify, MIN_PROGRESS_S } from "../shared.js";
+import { channelFeed, storeFeed, ensureDetails, descriptionFor } from "./videos.js";
+import { classify, MIN_PROGRESS_S, chaptersFrom } from "../shared.js";
 
 export const COLORS = ["green", "blue", "purple", "orange", "pink", "teal"];
 const SESSION_CHOICES = [10, 15, 20, 30, 45, 60];
@@ -364,6 +364,19 @@ export async function handleChild(request, env, url, route, method, account) {
     await refreshFeeds(env, kid.id, now);
     const items = await fittingVideos(env, kid.id, settings, fits, now);
     return json({ fits, today, items });
+  }
+
+  if (route === "/kid/chapters") {
+    // A video's creator chapters (times and names only: never the description itself, whose links lead off
+    // GoodTube), for the progress bar. Only for videos from this child's own channels, and only if skipping is allowed.
+    const id = url.searchParams.get("id") || "";
+    if (!VIDEO_RE.test(id)) return json({ error: "bad id" }, 400);
+    if (!settings.skip || !env.YT_API_KEY) return json({ chapters: [] });
+    const mine = await db.prepare("SELECT 1 FROM channel_videos cv JOIN profile_channels pc ON pc.cid = cv.cid AND pc.profile_id = ?1 WHERE cv.vid = ?2")
+      .bind(kid.id, id).first();
+    if (!mine) return json({ error: "not found" }, 404);
+    const r = await descriptionFor(env, id, now);
+    return json({ chapters: r.error ? [] : chaptersFrom(r.desc) });
   }
 
   if (route === "/kid/tick" && method === "POST") {

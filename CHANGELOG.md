@@ -2,6 +2,17 @@
 
 All notable changes to GoodTube. Format: [Keep a Changelog](https://keepachangelog.com/).
 
+## [3.3.0] - 2027-01-01
+
+### Added
+- **Chapters on children's devices**: when skipping ahead is allowed (so the progress bar shows), the bar is marked where the video's creator chapters start and the current chapter's name shows above it, including while dragging. New `GET /api/kid/chapters?id=` route: it sends only the chapter times and names, never the description or its links, only for videos from the child's own channels, and only when skipping is allowed (otherwise it asks YouTube nothing). Uses the same description store as your player (1 quota unit per video a day).
+
+### Changed
+- Children's devices keep YouTube's paused title bar and "More videos" suggestions out of sight, as your player does: once a video has started, YouTube's frame is twice the box's height and centred, so the picture is the same but those fall outside it. Before it starts, the frame fits the box, so YouTube's picture of the video fits.
+
+### Fixed
+- Children's devices: after pausing, movement from just before the pause could be taken as the video still playing, flipping the button back to Pause for about 3 seconds and counting a fraction of a second too much. The position is now measured from the moment it stops.
+
 ## [3.2.5] - 2026-12-31
 
 ### Changed
