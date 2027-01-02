@@ -249,7 +249,8 @@ export function cleanItem(x, v = x && x.v) {
 
 export const UPSERT =
   "INSERT INTO progress (user, vid, t, d, seen, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6) " +
-  "ON CONFLICT (user, vid) DO UPDATE SET t = excluded.t, d = excluded.d, seen = excluded.seen, updated = excluded.updated";
+  "ON CONFLICT (user, vid) DO UPDATE SET t = excluded.t, d = excluded.d, seen = excluded.seen, updated = excluded.updated " +
+  "WHERE excluded.t != progress.t OR excluded.d != progress.d OR excluded.seen != progress.seen";
 
 export async function saveItems(db, user, items, now) {
   await ensureSchema(db);
@@ -281,7 +282,13 @@ export async function readBody(request, maxBytes = 32768) {
 // ---------- request handling ----------
 
 export class BadRequest extends Error {}
-export const ip = request => request.headers.get("CF-Connecting-IP") || "unknown";
+export const ip = request => {
+  const a = request.headers.get("CF-Connecting-IP") || "unknown";
+  if (!a.includes(":")) return a;
+  const [l, r] = a.split("::").map(x => x.split(":").filter(Boolean));
+  const full = r ? [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill("0"), ...r] : l;
+  return full.slice(0, 4).join(":") + "::/64";
+};
 export async function limited(limiter, key) {
   if (!limiter) return false;
   try { return !(await limiter.limit({ key })).success; } catch { return false; }   // limiter trouble: don't lock people out
