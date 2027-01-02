@@ -95,6 +95,12 @@ async function handleApi(request, env, url, ctx) {
   if (!(method === "GET" || method === "HEAD" || (method === "POST" && (POSTS.includes(route) || POST_RE.test(route))))) {
     return text("method not allowed", 405);
   }
+  // Sign-out must be a real POST from the app, never a GET a plain link or <img> can trigger.
+  if (route === "/logout" && method !== "POST") return text("method not allowed", 405);
+  // Refuse cross-site / same-site-sibling POSTs on cookie-authed routes. /progress is Bearer-token (not a CSRF target), so it is exempt.
+  if (method === "POST" && route !== "/progress" && !["same-origin", null].includes(request.headers.get("Sec-Fetch-Site"))) {
+    return json({ error: "cross-site" }, 403);
+  }
 
   if (route === "/config") {
     return json({ liveHost: env.LIVE_HOST || "", watchUrl: env.WATCH_URL || "", sync: !!env.DB, accounts: !!env.DB, kids: !!(env.DB && env.YT_API_KEY) });
